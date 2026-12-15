@@ -16,16 +16,33 @@
         <option value="missile" {{#if (eq system.weaponType "missile")}}selected{{/if}}>Missile</option>
         <option value="autocannon" {{#if (eq system.weaponType "autocannon")}}selected{{/if}}>Autocannon</option>
         <option value="ppc" {{#if (eq system.weaponType "ppc")}}selected{{/if}}>PPC</option>
+        <option value="gauss" {{#if (eq system.weaponType "gauss")}}selected{{/if}}>Gauss</option>
+        <option value="machinegun" {{#if (eq system.weaponType "machinegun")}}selected{{/if}}>Machine Gun</option>
+        <option value="flamer" {{#if (eq system.weaponType "flamer")}}selected{{/if}}>Flamer</option>
+        <option value="other" {{#if (eq system.weaponType "other")}}selected{{/if}}>Other</option>
       </select>
     </label>
     <div class="grid grid-2">
-      <label>Location <input name="system.location" type="text" value="{{system.location}}"></label>
+      <label>Location <select name="system.location">
+        {{#each locationChoices as |label key|}}<option value="{{key}}" {{#if (eq key ../system.location)}}selected{{/if}}>{{label}}</option>{{/each}}
+      </select></label>
+      <label class="bmfs-checkbox"><input name="system.rearMounted" type="checkbox" {{#if system.rearMounted}}checked{{/if}}> Rear-mounted</label>
       <label>Damage <input name="system.damage" type="number" value="{{system.damage}}"></label>
       <label>Heat <input name="system.heat" type="number" value="{{system.heat}}"></label>
-      <label>Ammo / Shot <input name="system.ammoPerShot" type="number" value="{{system.ammoPerShot}}"></label>
+      <label>Ammo Type <input name="system.ammoType" type="text" value="{{system.ammoType}}" placeholder="e.g. LRM-10"></label>
+      <label>Shots per Attack (0 = energy) <input name="system.ammoPerShot" type="number" min="0" value="{{system.ammoPerShot}}"></label>
+      <label>Minimum Range <input name="system.minRange" type="number" min="0" value="{{system.minRange}}"></label>
+      <label class="bmfs-checkbox"><input name="system.firedThisTurn" type="checkbox" {{#if system.firedThisTurn}}checked{{/if}}> Fired this turn</label>
       <label>Short <input name="system.range.short" type="number" min="0" value="{{system.range.short}}"></label>
       <label>Medium <input name="system.range.medium" type="number" min="0" value="{{system.range.medium}}"></label>
       <label>Long <input name="system.range.long" type="number" min="0" value="{{system.range.long}}"></label>
+    </div>
+    <h3>Cluster Weapon</h3>
+    <p class="hint">For LRMs and SRMs set the rack size; leave 0 for single-hit weapons. LRMs use damage 1 and group 5; SRMs use damage 2 and group 1.</p>
+    <div class="grid grid-4">
+      <label>Rack Size <input name="system.cluster.size" type="number" min="0" value="{{system.cluster.size}}"></label>
+      <label>Damage per Missile <input name="system.cluster.damagePerMissile" type="number" min="0" value="{{system.cluster.damagePerMissile}}"></label>
+      <label>Group Size <input name="system.cluster.groupSize" type="number" min="1" value="{{system.cluster.groupSize}}"></label>
     </div>
     <label>Notes <textarea name="system.notes">{{system.notes}}</textarea></label>
   </section>
@@ -34,7 +51,9 @@
   {{#if isEquipment}}
   <section class="panel">
     <h2>Equipment</h2>
-    <label>Location <input name="system.location" type="text" value="{{system.location}}"></label>
+    <label>Location <select name="system.location">
+        {{#each locationChoices as |label key|}}<option value="{{key}}" {{#if (eq key ../system.location)}}selected{{/if}}>{{label}}</option>{{/each}}
+      </select></label>
     <label>Slots <input name="system.slots" type="number" value="{{system.slots}}"></label>
     <label>Notes <textarea name="system.notes">{{system.notes}}</textarea></label>
   </section>
@@ -44,7 +63,10 @@
   <section class="panel">
     <h2>Ammunition</h2>
     <label>Ammo Type <input name="system.ammoType" type="text" value="{{system.ammoType}}"></label>
-    <label>Location <input name="system.location" type="text" value="{{system.location}}"></label>
+    <label>Location <select name="system.location">
+        {{#each locationChoices as |label key|}}<option value="{{key}}" {{#if (eq key ../system.location)}}selected{{/if}}>{{label}}</option>{{/each}}
+      </select></label>
+    <label>Damage per Shot (for explosions) <input name="system.damagePerShot" type="number" min="0" value="{{system.damagePerShot}}"></label>
     <label>Shots <input name="system.shots" type="number" min="0" max="{{system.maxShots}}" value="{{system.shots}}"></label>
     <label>Maximum Shots <input name="system.maxShots" type="number" min="0" value="{{system.maxShots}}"></label>
     <label>Notes <textarea name="system.notes">{{system.notes}}</textarea></label>
@@ -55,5 +77,5 @@
     <button type="submit"><i class="fa-solid fa-floppy-disk"></i> Save Changes</button>
   </div>
 
-  <footer class="bmfs-version">Alpha {{bmfsVersion}} • Foundry VTT 14.364</footer>
+  <footer class="bmfs-version">Alpha {{bmfsVersion}} • Foundry VTT 14</footer>
 </div>

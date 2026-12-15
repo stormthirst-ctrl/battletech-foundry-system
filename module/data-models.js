@@ -5,6 +5,25 @@ const {
   StringField
 } = foundry.data.fields;
 
+const LOCATION_KEYS = [
+  "head", "centerTorso", "leftTorso", "rightTorso",
+  "leftArm", "rightArm", "leftLeg", "rightLeg"
+];
+
+function location(initial) {
+  return new StringField({
+    required: true,
+    nullable: false,
+    blank: false,
+    initial,
+    choices: LOCATION_KEYS
+  });
+}
+
+function coerceLocation(source, fallback) {
+  if (!LOCATION_KEYS.includes(source.location)) source.location = fallback;
+}
+
 function integer(initial = 0, options = {}) {
   return new NumberField({
     required: true,
@@ -78,12 +97,13 @@ function clampLegacyCurrentValues(source) {
 export class MechDataModel extends foundry.abstract.TypeDataModel {
   static defineSchema() {
     return {
-      schemaVersion: integer(3, { min: 1 }),
+      schemaVersion: integer(4, { min: 1 }),
       pilot: new SchemaField({
         name: text(),
         gunnery: integer(4, { min: 0 }),
         piloting: integer(5, { min: 0 }),
-        hits: integer(0, { min: 0, max: 6 })
+        hits: integer(0, { min: 0, max: 6 }),
+        conscious: flag(true)
       }),
       mech: new SchemaField({
         chassis: text("Training Chassis"),
@@ -124,8 +144,13 @@ export class MechDataModel extends foundry.abstract.TypeDataModel {
         })
       }),
       heat: new SchemaField({
+        // Heat level carried from the last Heat Phase (drives the heat scale).
         current: integer(0, { min: 0 }),
         sinks: integer(10, { min: 0 }),
+        // Generated this turn, applied in the Heat Phase.
+        weapons: integer(0, { min: 0 }),
+        // External heat or cooling this turn (e.g. -2 standing in water).
+        other: integer(0),
         overflow: integer(0, { min: 0 }),
         shutdown: flag(false)
       }),
@@ -149,6 +174,8 @@ export class MechDataModel extends foundry.abstract.TypeDataModel {
         leftLeg: structureLocation(12),
         rightLeg: structureLocation(12)
       }),
+      // Critical hits taken per location (slot resolution comes with MTF import).
+      crits: new SchemaField(Object.fromEntries(LOCATION_KEYS.map(key => [key, integer(0, { min: 0 })]))),
       status: new SchemaField({
         prone: flag(false),
         destroyed: flag(false)
@@ -189,6 +216,16 @@ export class MechDataModel extends foundry.abstract.TypeDataModel {
       source.schemaVersion = 3;
     }
 
+    if ((source.schemaVersion ?? 0) < 4) {
+      // Up to 0.3.x movement heat was added straight into the heat level.
+      // Heat generated this turn is now held separately until the Heat Phase.
+      const movementHeat = Number(source.movement?.heatGenerated) || 0;
+      if (source.heat && Number.isFinite(Number(source.heat.current))) {
+        source.heat.current = Math.max(0, Number(source.heat.current) - movementHeat);
+      }
+      source.schemaVersion = 4;
+    }
+
     return super.migrateData(source);
   }
 
@@ -216,13 +253,23 @@ export class WeaponDataModel extends foundry.abstract.TypeDataModel {
         nullable: false,
         blank: false,
         initial: "laser",
-        choices: ["laser", "missile", "autocannon", "ppc"]
+        choices: ["laser", "missile", "autocannon", "ppc", "gauss", "machinegun", "flamer", "other"]
       }),
-      location: text("rightArm"),
+      location: location("rightArm"),
+      rearMounted: flag(false),
       damage: integer(5, { min: 0 }),
       heat: integer(3, { min: 0 }),
+      minRange: integer(0, { min: 0 }),
+      ammoType: text(),
       ammoPerShot: integer(0, { min: 0 }),
       shots: integer(0, { min: 0 }),
+      // Cluster weapons (LRM/SRM): size > 1 rolls on the Cluster Hits Table.
+      cluster: new SchemaField({
+        size: integer(0, { min: 0 }),
+        damagePerMissile: integer(1, { min: 0 }),
+        groupSize: integer(5, { min: 1 })
+      }),
+      firedThisTurn: flag(false),
       range: new SchemaField({
         short: integer(3, { min: 0 }),
         medium: integer(6, { min: 0 }),
@@ -230,6 +277,11 @@ export class WeaponDataModel extends foundry.abstract.TypeDataModel {
       }),
       notes: text()
     };
+  }
+
+  static migrateData(source) {
+    coerceLocation(source, "rightArm");
+    return super.migrateData(source);
   }
 
   static validateJoint(data) {
@@ -245,10 +297,15 @@ export class WeaponDataModel extends foundry.abstract.TypeDataModel {
 export class EquipmentDataModel extends foundry.abstract.TypeDataModel {
   static defineSchema() {
     return {
-      location: text("centerTorso"),
+      location: location("centerTorso"),
       slots: integer(1, { min: 0 }),
       notes: text()
     };
+  }
+
+  static migrateData(source) {
+    coerceLocation(source, "centerTorso");
+    return super.migrateData(source);
   }
 }
 
@@ -256,11 +313,17 @@ export class AmmoDataModel extends foundry.abstract.TypeDataModel {
   static defineSchema() {
     return {
       ammoType: text("AC/5"),
-      location: text("leftTorso"),
+      location: location("leftTorso"),
       shots: integer(20, { min: 0 }),
       maxShots: integer(20, { min: 0 }),
+      damagePerShot: integer(5, { min: 0 }),
       notes: text()
     };
+  }
+
+  static migrateData(source) {
+    coerceLocation(source, "leftTorso");
+    return super.migrateData(source);
   }
 
   static validateJoint(data) {

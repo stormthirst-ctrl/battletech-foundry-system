@@ -37,3 +37,23 @@
 
 .bmfs-chat-card h3 { margin: 0 0 0.35rem; }
 .bmfs-chat-card p { margin: 0.2rem 0; }
+
+.bmfs .bmfs-heat-panel { margin-top: 12px; padding-top: 10px; border-top: 1px solid #999; }
+.bmfs .bmfs-heat-panel h3 { margin: 0 0 4px; }
+.bmfs .bmfs-heat-summary { margin: 6px 0 0; }
+.bmfs .bmfs-warn { color: #b3261e; font-weight: 600; margin-left: 4px; }
+.bmfs .bmfs-location-destroyed td { opacity: 0.55; text-decoration: line-through; }
+.bmfs .bmfs-location-destroyed td input { text-decoration: none; }
+.bmfs .bmfs-fired td { opacity: 0.6; }
+.bmfs .item-actions button[disabled] { opacity: 0.35; cursor: not-allowed; }
+.bmfs-attack-dialog .bmfs-modifier-list { margin: 0 0 8px; padding-left: 18px; columns: 2; }
+.bmfs-attack-dialog .grid { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bmfs-attack-dialog label { display: flex; flex-direction: column; gap: 3px; font-weight: 600; }
+.bmfs-attack-dialog .bmfs-checkbox { flex-direction: row; align-items: center; grid-column: span 2; }
+.bmfs-attack-dialog .hint { opacity: 0.8; font-style: italic; margin-bottom: 2px; }
+.bmfs-chat-card ul { margin: 0.2rem 0; padding-left: 1.1rem; }
+.bmfs-chat-card .bmfs-hit { color: #1b6e20; }
+.bmfs-chat-card .bmfs-miss { color: #8a1c1c; }
+.bmfs-chat-card .bmfs-destroyed { color: #8a1c1c; }
+.bmfs-chat-card .hint { opacity: 0.75; font-size: 0.9em; }
+.bmfs-chat-card .bmfs-apply-damage { margin-top: 4px; }

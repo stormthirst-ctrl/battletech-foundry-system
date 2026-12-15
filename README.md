@@ -1,4 +1,63 @@
-# BattleMech Foundry System — Phase 0
+# BattleMech Foundry System (fork) — Classic BattleTech for Foundry VTT 14
+
+A fork of [Indocus-420/battlemechbots](https://github.com/Indocus-420/battlemechbots) 0.3.3-alpha.0 that adds
+the Classic BattleTech combat sequence on top of its movement and terrain work.
+
+> **Licence:** the upstream repository has no licence file, so its code is "all rights reserved" by default.
+> This fork is for personal use until the original author grants a licence.
+
+## Install
+
+Copy the `battletech-foundry-system` folder to `Data/systems/battletech-foundry-system/` (so that
+`system.json` is directly inside it), restart Foundry, and create a world with **BattleMech Foundry System**.
+New scenes default to a hex-column grid, like BattleTech map sheets.
+
+## Playing a turn
+
+1. **Movement:** choose Walking, Running or Jumping on the 'Mech sheet, then drag the token. Terrain Regions,
+   MP, movement modifiers and movement heat are recorded automatically. Rotate the token to set its facing
+   (the nearest 60°).
+2. **Weapon attacks:** target one enemy token (T), then press the crosshairs on a weapon. The dialog works out
+   range, minimum range, attack direction from the target's facing, attacker and target movement, heat, prone
+   and immobile targets, and woods in the target hex and along the line (from terrain Regions). You can change
+   any of these and add partial cover, secondary target or other modifiers. Heat and ammunition are spent,
+   then the chat card shows the attack roll, cluster roll and hit locations.
+3. **Damage:** the GM or the target's owner presses **Apply damage** on the card. Armour (front or rear), internal
+   structure, transfer inward, destroyed locations (a side torso takes its arm), Through-Armour Criticals,
+   critical determination rolls, blown-off limbs, head hits, pilot consciousness rolls and 'Mech destruction
+   are all handled.
+4. **End Phase:** when the GM advances the combat round (or someone presses **End Phase** on a sheet), each 'Mech
+   adds its movement, weapon and other heat, dissipates with its heat sinks, and rolls for shutdown or restart,
+   ammunition explosions (the bin doing most damage) and pilot recovery. Movement and fired weapons are then
+   cleared. Heat effects on movement and to-hit apply automatically next turn. You can turn off the automatic
+   End Phase in the system settings.
+
+## 0.4.0-alpha.0 — Phase 3: combat
+
+- New pure rules module `module/combat.js`, unit-tested and checked against MegaMek: hit location table (front,
+  left, right, rear), attack direction arcs, range brackets, minimum range, to-hit modifiers, Cluster Hits Table,
+  damage transfer, critical determination, consciousness table and the heat scale.
+- `module/foundry-combat.js`: attack dialog, chat cards with **Apply damage**, End Phase.
+- Weapons gain location (select), rear-mounted, minimum range, ammo type, cluster settings and a fired-this-turn
+  flag. Ammo bins gain damage per shot for explosions. 'Mechs gain pilot consciousness, weapon and other heat for
+  the turn, and per-location critical counts.
+- **Change in how heat works:** heat generated during a turn is now held separately and added in the End Phase,
+  so the heat level used for to-hit and movement is the one from the previous End Phase. Migration (schema 4)
+  takes pending movement heat back out of existing 'Mechs' heat level.
+- Heat now reduces Walking MP (Running recalculated) when you move.
+- New scenes default to a hex-column grid (`grid.type` 4); 0.3.x defaulted to square.
+- `game.bmfs.endTurnAll()` runs the End Phase for every 'Mech on the scene.
+
+### Not yet implemented
+
+- Critical slots: criticals are counted per location; you still choose which slot was hit from the record sheet.
+  This comes with MegaMek `.mtf` import.
+- Physical attacks, Piloting Skill Rolls and falling, firing arcs and torso twist, line of sight by elevation,
+  CASE, Ultra/rotary autocannons and LB-X, Streaks, Artemis, targeting computers.
+
+---
+
+## Upstream history
 
 Target: Foundry Virtual Tabletop 14.364.
 

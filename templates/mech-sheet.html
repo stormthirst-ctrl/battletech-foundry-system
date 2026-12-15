@@ -18,7 +18,10 @@
       <label>Name <input name="system.pilot.name" type="text" value="{{system.pilot.name}}"></label>
       <label>Gunnery <input name="system.pilot.gunnery" type="number" value="{{system.pilot.gunnery}}"></label>
       <label>Piloting <input name="system.pilot.piloting" type="number" value="{{system.pilot.piloting}}"></label>
-      <label>Hits <input name="system.pilot.hits" type="number" value="{{system.pilot.hits}}"></label>
+      <label>Hits <input name="system.pilot.hits" type="number" min="0" max="6" value="{{system.pilot.hits}}"></label>
+    </div>
+    <div class="bmfs-status-row">
+      <label class="bmfs-checkbox"><input name="system.pilot.conscious" type="checkbox" {{#if system.pilot.conscious}}checked{{/if}}> Conscious</label>
     </div>
   </section>
 
@@ -38,13 +41,26 @@
       </label>
       <label>Hexes Moved <input name="system.movement.hexesMoved" type="number" min="0" value="{{system.movement.hexesMoved}}"></label>
       <label>MP Spent <input name="system.movement.mpSpent" type="number" min="0" value="{{system.movement.mpSpent}}"></label>
-      <label>Available MP <input type="number" value="{{availableMovement}}" readonly></label>
+      <label>Available MP{{#if ratings.penalty}} (heat −{{ratings.penalty}}){{/if}} <input type="number" value="{{availableMovement}}" readonly></label>
       <label>Attacker Modifier <input name="system.movement.attackerModifier" type="number" value="{{system.movement.attackerModifier}}" readonly></label>
       <label>Target Modifier <input name="system.movement.targetModifier" type="number" value="{{system.movement.targetModifier}}" readonly></label>
       <label>Movement Heat <input name="system.movement.heatGenerated" type="number" value="{{system.movement.heatGenerated}}" readonly></label>
-      <label>Heat <input name="system.heat.current" type="number" value="{{system.heat.current}}"></label>
-      <label>Heat Sinks <input name="system.heat.sinks" type="number" value="{{system.heat.sinks}}"></label>
-      <label>Overflow <input name="system.heat.overflow" type="number" value="{{system.heat.overflow}}"></label>
+    </div>
+    <div class="bmfs-heat-panel">
+      <h3>Heat</h3>
+      <div class="grid grid-4">
+        <label>Heat Level <input name="system.heat.current" type="number" min="0" value="{{system.heat.current}}"></label>
+        <label>Heat Sinks (dissipation) <input name="system.heat.sinks" type="number" min="0" value="{{system.heat.sinks}}"></label>
+        <label>Weapon Heat This Turn <input name="system.heat.weapons" type="number" min="0" value="{{system.heat.weapons}}"></label>
+        <label>Other Heat / Cooling <input name="system.heat.other" type="number" value="{{system.heat.other}}"></label>
+      </div>
+      <p class="bmfs-heat-summary">
+        This turn +{{heatInfo.thisTurn}} → End Phase heat <strong>{{heatInfo.projected}}</strong>.
+        {{#if heatInfo.firingModifier}}Current to-hit +{{heatInfo.firingModifier}}.{{/if}}
+        {{#if heatInfo.movementPenalty}}Current Walking −{{heatInfo.movementPenalty}} MP.{{/if}}
+        {{#if heatInfo.projectedShutdown}}<span class="bmfs-warn">Shutdown check {{heatInfo.projectedShutdown}}.</span>{{/if}}
+        {{#if heatInfo.projectedAmmo}}<span class="bmfs-warn">Ammo explosion check {{heatInfo.projectedAmmo}}+.</span>{{/if}}
+      </p>
     </div>
     <div class="bmfs-terrain-planner">
       <h3>Terrain Path</h3>
@@ -72,6 +88,7 @@
     <div class="button-row">
       <button type="button" data-action="applyMovement"><i class="fa-solid fa-person-walking"></i> Apply Movement</button>
       <button type="button" data-action="resetMovement"><i class="fa-solid fa-rotate-left"></i> Reset Movement</button>
+      <button type="button" data-action="endTurn"><i class="fa-solid fa-hourglass-end"></i> End Phase</button>
       <button type="button" data-action="testRoll"><i class="fa-solid fa-dice"></i> Test 2D6 Roll</button>
       <button type="button" data-action="resetHeat"><i class="fa-solid fa-temperature-arrow-down"></i> Reset Heat</button>
     </div>
@@ -80,14 +97,15 @@
   <section class="panel">
     <h2>Armor and Internal Structure</h2>
     <table>
-      <thead><tr><th>Location</th><th>Front</th><th>Rear</th><th>Internal</th></tr></thead>
+      <thead><tr><th>Location</th><th>Front</th><th>Rear</th><th>Internal</th><th>Crits</th></tr></thead>
       <tbody>
-        {{#each system.armor as |loc key|}}
-        <tr>
-          <td>{{key}}</td>
-          <td><input name="system.armor.{{key}}.front" type="number" min="0" max="{{loc.maxFront}}" value="{{loc.front}}"> / {{loc.maxFront}}</td>
-          <td>{{#if loc.maxRear}}<input name="system.armor.{{key}}.rear" type="number" min="0" max="{{loc.maxRear}}" value="{{loc.rear}}"> / {{loc.maxRear}}{{else}}—{{/if}}</td>
-          <td><input name="system.structure.{{key}}.value" type="number" min="0" max="{{lookup (lookup ../system.structure key) 'max'}}" value="{{lookup (lookup ../system.structure key) 'value'}}"> / {{lookup (lookup ../system.structure key) 'max'}}</td>
+        {{#each locations as |loc|}}
+        <tr class="{{#if loc.destroyed}}bmfs-location-destroyed{{/if}}">
+          <td>{{loc.label}}{{#if loc.destroyed}} <em>(destroyed)</em>{{/if}}</td>
+          <td><input name="system.armor.{{loc.key}}.front" type="number" min="0" max="{{loc.armor.maxFront}}" value="{{loc.armor.front}}"> / {{loc.armor.maxFront}}</td>
+          <td>{{#if loc.hasRear}}<input name="system.armor.{{loc.key}}.rear" type="number" min="0" max="{{loc.armor.maxRear}}" value="{{loc.armor.rear}}"> / {{loc.armor.maxRear}}{{else}}—{{/if}}</td>
+          <td><input name="system.structure.{{loc.key}}.value" type="number" min="0" max="{{loc.structure.max}}" value="{{loc.structure.value}}"> / {{loc.structure.max}}</td>
+          <td><input name="system.crits.{{loc.key}}" type="number" min="0" value="{{loc.crits}}"></td>
         </tr>
         {{/each}}
       </tbody>
@@ -96,19 +114,20 @@
 
   <section class="panel">
     <h2>Weapons</h2>
-    <p class="hint">Drag weapon Items onto this actor. Each drop creates a separate embedded Item.</p>
+    <p class="hint">Target one token (T), then press Fire. Each drop creates a separate embedded Item.</p>
     <table>
-      <thead><tr><th>Name</th><th>Type</th><th>Location</th><th>Damage</th><th>Heat</th><th>Range</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Name</th><th>Location</th><th>Damage</th><th>Heat</th><th>Min</th><th>Range</th><th>Actions</th></tr></thead>
       <tbody>
         {{#each weapons as |item|}}
-        <tr data-item-id="{{item.id}}">
-          <td>{{item.name}}</td>
-          <td>{{item.system.weaponType}}</td>
-          <td>{{item.system.location}}</td>
-          <td>{{item.system.damage}}</td>
+        <tr data-item-id="{{item.id}}" class="{{#if item.system.firedThisTurn}}bmfs-fired{{/if}}">
+          <td>{{item.name}}{{#if item.system.rearMounted}} (R){{/if}}</td>
+          <td>{{item.locationLabel}}</td>
+          <td>{{#if item.system.cluster.size}}{{item.system.cluster.damagePerMissile}}/msl ×{{item.system.cluster.size}}{{else}}{{item.system.damage}}{{/if}}</td>
           <td>{{item.system.heat}}</td>
+          <td>{{#if item.system.minRange}}{{item.system.minRange}}{{else}}—{{/if}}</td>
           <td>{{item.system.range.short}} / {{item.system.range.medium}} / {{item.system.range.long}}</td>
           <td class="item-actions">
+            <button type="button" data-action="fireWeapon" title="{{#if item.blocked}}{{item.blocked}}{{else}}Fire {{item.name}}{{/if}}" {{#if item.blocked}}disabled{{/if}}><i class="fa-solid fa-crosshairs"></i></button>
             <button type="button" data-action="editItem" title="Edit {{item.name}}"><i class="fa-solid fa-pen-to-square"></i></button>
             <button type="button" data-action="deleteItem" title="Remove {{item.name}}"><i class="fa-solid fa-trash"></i></button>
           </td>
@@ -129,7 +148,7 @@
         {{#each equipment as |item|}}
         <tr data-item-id="{{item.id}}">
           <td>{{item.name}}</td>
-          <td>{{item.system.location}}</td>
+          <td>{{item.locationLabel}}</td>
           <td>{{item.system.slots}}</td>
           <td>{{item.system.notes}}</td>
           <td class="item-actions">
@@ -154,7 +173,7 @@
         <tr data-item-id="{{item.id}}">
           <td>{{item.name}}</td>
           <td>{{item.system.ammoType}}</td>
-          <td>{{item.system.location}}</td>
+          <td>{{item.locationLabel}}</td>
           <td>{{item.system.shots}} / {{item.system.maxShots}}</td>
           <td class="item-actions">
             <button type="button" data-action="editItem" title="Edit {{item.name}}"><i class="fa-solid fa-pen-to-square"></i></button>
@@ -172,5 +191,5 @@
     <button type="submit"><i class="fa-solid fa-floppy-disk"></i> Save Changes</button>
   </div>
 
-  <footer class="bmfs-version">Alpha {{bmfsVersion}} • Foundry VTT 14.364</footer>
+  <footer class="bmfs-version">Alpha {{bmfsVersion}} • Foundry VTT 14</footer>
 </div>

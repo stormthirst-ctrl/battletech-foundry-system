@@ -15,9 +15,18 @@ import {
   summarizeRegionTerrainPath,
   targetMovementModifier
 } from "../module/movement.js";
+import * as combatRules from "../module/combat.js";
+import {
+  effectiveMovementRatings,
+  endTurn,
+  fireWeapon,
+  movementResetUpdate,
+  registerChatHooks,
+  weaponBlockedReason
+} from "../module/foundry-combat.js";
 
 const SYSTEM_ID = "battletech-foundry-system";
-const SYSTEM_VERSION = "0.3.3-alpha.0";
+const SYSTEM_VERSION = "0.4.0-alpha.0";
 const TARGET_FOUNDRY = "14.364";
 const pendingTokenMovementPlans = new Map();
 const terrainInputFields = [
@@ -53,7 +62,9 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       testRoll: BMFSMechSheet.onTestRoll,
       resetHeat: BMFSMechSheet.onResetHeat,
       editItem: BMFSMechSheet.onEditItem,
-      deleteItem: BMFSMechSheet.onDeleteItem
+      deleteItem: BMFSMechSheet.onDeleteItem,
+      fireWeapon: BMFSMechSheet.onFireWeapon,
+      endTurn: BMFSMechSheet.onEndTurn
     }
   };
 
@@ -65,15 +76,57 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
-    const movement = this.actor.system.movement;
-    const availableMovement = movementAllowance(movement.mode, movement);
+    const system = this.actor.system;
+    const movement = system.movement;
+    const ratings = effectiveMovementRatings(system);
+    const availableMovement = movementAllowance(movement.mode, ratings);
+    const heatThisTurn = movement.heatGenerated + system.heat.weapons + system.heat.other;
+    const projected = combatRules.resolveHeatPhase({
+      current: system.heat.current,
+      movementHeat: movement.heatGenerated,
+      weaponHeat: system.heat.weapons,
+      otherHeat: system.heat.other,
+      sinks: system.heat.sinks
+    });
+    const locations = Object.entries(combatRules.LOCATIONS).map(([key, info]) => ({
+      key,
+      label: info.label,
+      armor: system.armor[key],
+      structure: system.structure[key],
+      crits: system.crits[key],
+      hasRear: info.hasRear,
+      destroyed: combatRules.isLocationDestroyed(system, key)
+    }));
+    const locationLabel = key => combatRules.locationLabel(key);
     return {
       ...context,
       actor: this.actor,
-      system: this.actor.system,
-      weapons: this.actor.items.filter(item => item.type === "weapon"),
-      equipment: this.actor.items.filter(item => item.type === "equipment"),
-      ammo: this.actor.items.filter(item => item.type === "ammo"),
+      system,
+      locations,
+      ratings,
+      heatInfo: {
+        thisTurn: heatThisTurn,
+        projected: projected.heat,
+        firingModifier: combatRules.heatFiringModifier(system.heat.current),
+        movementPenalty: ratings.penalty,
+        projectedShutdown: projected.shutdownTarget === "auto"
+          ? "automatic (30+)"
+          : projected.shutdownTarget ? `${projected.shutdownTarget}+` : null,
+        projectedAmmo: projected.ammoExplosionTarget
+      },
+      weapons: this.actor.items.filter(item => item.type === "weapon").map(item => ({
+        id: item.id,
+        name: item.name,
+        system: item.system,
+        locationLabel: locationLabel(item.system.location),
+        blocked: weaponBlockedReason(this.actor, item)
+      })),
+      equipment: this.actor.items.filter(item => item.type === "equipment").map(item => ({
+        id: item.id, name: item.name, system: item.system, locationLabel: locationLabel(item.system.location)
+      })),
+      ammo: this.actor.items.filter(item => item.type === "ammo").map(item => ({
+        id: item.id, name: item.name, system: item.system, locationLabel: locationLabel(item.system.location)
+      })),
       movementModes: MOVEMENT_MODES,
       availableMovement,
       bmfsVersion: SYSTEM_VERSION
@@ -98,6 +151,8 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     event.preventDefault();
     await this.actor.update({
       "system.heat.current": 0,
+      "system.heat.weapons": 0,
+      "system.heat.other": 0,
       "system.heat.overflow": 0,
       "system.heat.shutdown": false
     });
@@ -113,11 +168,14 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const mode = fieldValue("system.movement.mode", movement.mode);
     const hexesMoved = fieldValue("system.movement.hexesMoved", movement.hexesMoved);
     const mpSpent = fieldValue("system.movement.mpSpent", movement.mpSpent);
-    const ratings = {
-      walk: fieldValue("system.movement.walk", movement.walk),
-      run: fieldValue("system.movement.run", movement.run),
-      jump: fieldValue("system.movement.jump", movement.jump)
-    };
+    const ratings = effectiveMovementRatings({
+      heat: actor.system.heat,
+      movement: {
+        walk: Number(fieldValue("system.movement.walk", movement.walk)),
+        run: Number(fieldValue("system.movement.run", movement.run)),
+        jump: Number(fieldValue("system.movement.jump", movement.jump))
+      }
+    });
     const terrain = Object.fromEntries(terrainInputFields.map(field => [
       field,
       fieldValue(`system.movement.terrain.${field}`, movement.terrain[field])
@@ -129,6 +187,10 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
     if (mode !== "stand" && actor.system.heat.shutdown) {
       ui.notifications.warn(`${actor.name} is shut down and cannot move.`);
+      return;
+    }
+    if (mode !== "stand" && !actor.system.pilot.conscious) {
+      ui.notifications.warn(`${actor.name}'s MechWarrior is unconscious and cannot move.`);
       return;
     }
     if (mode !== "stand" && actor.system.status.prone) {
@@ -150,10 +212,8 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       return;
     }
 
-    const previousMovementHeat = Number(movement.heatGenerated) || 0;
-    const currentHeat = Number(actor.system.heat.current) || 0;
-    const nextHeat = Math.max(0, currentHeat - previousMovementHeat + plan.heatGenerated);
-
+    // Movement heat is held in movement.heatGenerated until the Heat Phase,
+    // so correcting a plan simply replaces it.
     await actor.update({
       "system.movement.mode": plan.mode,
       "system.movement.hexesMoved": plan.hexesMoved,
@@ -167,8 +227,7 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       ])),
       "system.movement.terrain.terrainCost": plan.terrain.terrainCost,
       "system.movement.terrain.requiredMp": plan.requiredMp,
-      "system.movement.terrain.pilotingChecks": plan.terrain.pilotingChecks,
-      "system.heat.current": nextHeat
+      "system.movement.terrain.pilotingChecks": plan.terrain.pilotingChecks
     });
 
     const escape = foundry.utils.escapeHTML;
@@ -187,34 +246,22 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     ui.notifications.info(`${actor.name} movement applied.`);
   }
 
+  static async onFireWeapon(event, target) {
+    event.preventDefault();
+    const itemId = target?.closest?.("[data-item-id]")?.dataset?.itemId;
+    const weapon = itemId ? this.actor.items.get(itemId) : null;
+    if (!weapon) return ui.notifications.warn("The selected weapon could not be found.");
+    await fireWeapon(this.actor, weapon);
+  }
+
+  static async onEndTurn(event, target) {
+    event.preventDefault();
+    await endTurn(this.actor);
+  }
+
   static async onResetMovement(event, target) {
     event.preventDefault();
-    const movementHeat = Number(this.actor.system.movement.heatGenerated) || 0;
-    const currentHeat = Number(this.actor.system.heat.current) || 0;
-    const terrainReset = Object.fromEntries([
-      "roughHexes",
-      "lightWoodsHexes",
-      "heavyWoodsHexes",
-      "rubbleHexes",
-      "waterDepth1Hexes",
-      "waterDepth2Hexes",
-      "waterDepth3PlusHexes",
-      "levelChanges",
-      "facingChanges",
-      "terrainCost",
-      "requiredMp",
-      "pilotingChecks"
-    ].map(field => [`system.movement.terrain.${field}`, 0]));
-    await this.actor.update({
-      "system.movement.mode": "stand",
-      "system.movement.hexesMoved": 0,
-      "system.movement.mpSpent": 0,
-      "system.movement.attackerModifier": 0,
-      "system.movement.targetModifier": 0,
-      "system.movement.heatGenerated": 0,
-      ...terrainReset,
-      "system.heat.current": Math.max(0, currentHeat - movementHeat)
-    });
+    await this.actor.update(movementResetUpdate());
     for (const token of this.actor.getActiveTokens(true, true)) {
       const document = token.document ?? token;
       await document.clearMovementHistory?.();
@@ -285,6 +332,7 @@ function calculateTokenMovementPlan(token, movement) {
   const actor = token.actor;
   if (actor.system.status.destroyed) throw new RangeError(`${actor.name} is destroyed and cannot move.`);
   if (actor.system.heat.shutdown) throw new RangeError(`${actor.name} is shut down and cannot move.`);
+  if (!actor.system.pilot.conscious) throw new RangeError(`${actor.name}'s MechWarrior is unconscious.`);
   if (actor.system.status.prone) {
     throw new RangeError(`${actor.name} is prone. Standing-up movement is not implemented yet.`);
   }
@@ -317,17 +365,13 @@ function calculateTokenMovementPlan(token, movement) {
     mode,
     hexesMoved: (Number(previous.hexesMoved) || 0) + addedHexes,
     mpSpent: (Number(previous.mpSpent) || 0) + addedHexes + (mode === "jump" ? 0 : addedTerrain),
-    ratings: previous,
+    ratings: effectiveMovementRatings(actor.system),
     terrain
   });
 }
 
 async function applyTokenMovementPlan(token, plan) {
   const actor = token.actor;
-  const movement = actor.system.movement;
-  const previousMovementHeat = Number(movement.heatGenerated) || 0;
-  const currentHeat = Number(actor.system.heat.current) || 0;
-  const nextHeat = Math.max(0, currentHeat - previousMovementHeat + plan.heatGenerated);
 
   await actor.update({
     "system.movement.mode": plan.mode,
@@ -342,8 +386,7 @@ async function applyTokenMovementPlan(token, plan) {
     ])),
     "system.movement.terrain.terrainCost": plan.terrain.terrainCost,
     "system.movement.terrain.requiredMp": plan.requiredMp,
-    "system.movement.terrain.pilotingChecks": plan.terrain.pilotingChecks,
-    "system.heat.current": nextHeat
+    "system.movement.terrain.pilotingChecks": plan.terrain.pilotingChecks
   });
 
   const escape = foundry.utils.escapeHTML;
@@ -458,6 +501,7 @@ class BMFSItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       isWeapon: this.item.type === "weapon",
       isEquipment: this.item.type === "equipment",
       isAmmo: this.item.type === "ammo",
+      locationChoices: Object.fromEntries(Object.entries(combatRules.LOCATIONS).map(([key, info]) => [key, info.label])),
       bmfsVersion: SYSTEM_VERSION
     };
   }
@@ -465,6 +509,16 @@ class BMFSItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
 
 Hooks.once("init", () => {
   console.log(`BMFS | Initializing ${SYSTEM_VERSION} for Foundry ${TARGET_FOUNDRY}`);
+
+  game.settings.register(SYSTEM_ID, "autoEndPhase", {
+    name: "Run the End Phase when the combat round advances",
+    hint: "When the GM advances the Combat Tracker to a new round, resolve heat, shutdown, ammunition explosions and pilot recovery for every BattleMech in the combat, then clear movement and fired weapons.",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true
+  });
+  registerChatHooks();
 
   CONFIG.Actor.dataModels.mech = MechDataModel;
   CONFIG.Item.dataModels.weapon = WeaponDataModel;
@@ -506,6 +560,15 @@ Hooks.once("ready", () => {
     applyRegionTerrainPreset,
     movementAllowance,
     targetMovementModifier,
+    rules: combatRules,
+    fireWeapon,
+    endTurn,
+    async endTurnAll() {
+      const actors = new Set((canvas?.tokens?.placeables ?? [])
+        .map(token => token.actor)
+        .filter(actor => actor?.type === "mech"));
+      for (const actor of actors) await endTurn(actor);
+    },
     runDiagnostics() {
       return {
         systemId: game.system.id,
@@ -524,4 +587,19 @@ Hooks.once("ready", () => {
 
   console.log("BMFS | Ready", game.bmfs.runDiagnostics());
   ui.notifications.info(`BattleMech Foundry System ${SYSTEM_VERSION} loaded.`);
+});
+
+// End Phase at the turn of the round, run once by the active GM.
+Hooks.on("updateCombat", (combat, changed, options) => {
+  if (!("round" in changed) || options?.direction === -1) return;
+  if (!game.users.activeGM?.isSelf) return;
+  if (!game.settings.get(SYSTEM_ID, "autoEndPhase")) return;
+  if ((changed.round ?? 0) <= 1) return;
+  const actors = new Set(combat.combatants.map(combatant => combatant.actor).filter(actor => actor?.type === "mech"));
+  void (async () => {
+    for (const actor of actors) await endTurn(actor);
+  })().catch(error => {
+    console.error("BMFS | End Phase failed", error);
+    ui.notifications.error(`End Phase failed: ${error.message}`);
+  });
 });

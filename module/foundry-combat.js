@@ -1,0 +1,583 @@
+// Foundry-side combat workflow: weapon attacks, damage application and the
+// Heat Phase. Rules arithmetic lives in combat.js; this file handles tokens,
+// dice, dialogs, chat cards and document updates.
+import {
+  ATTACK_DIRECTIONS,
+  LOCATIONS,
+  applyDamage,
+  attackDirection,
+  bearing,
+  blowOffLimb,
+  calculateToHit,
+  clusterHits,
+  consciousnessTarget,
+  criticalDetermination,
+  damageGroups,
+  facingFromRotation,
+  firingAngle,
+  heatMovementPenalty,
+  hitLocation,
+  isLegHit,
+  isLocationDestroyed,
+  locationLabel,
+  rangeBracket,
+  resolveHeatPhase,
+  worstAmmoBin
+} from "./combat.js";
+
+export const SYSTEM_ID = "battletech-foundry-system";
+const escape = value => foundry.utils.escapeHTML(String(value ?? ""));
+const signed = value => (value >= 0 ? `+${value}` : `${value}`);
+
+async function roll2d6(label) {
+  const roll = await new Roll("2d6").evaluate();
+  roll.bmfsLabel = label;
+  return roll;
+}
+
+function damageState(actor) {
+  const source = actor.system.toObject();
+  return { armor: source.armor, structure: source.structure };
+}
+
+// ------------------------------------------------------------- canvas help
+
+export function tokenForActor(actor) {
+  if (actor.token?.object) return actor.token.object;
+  const controlled = canvas?.tokens?.controlled?.find(token => token.actor?.id === actor.id);
+  return controlled ?? actor.getActiveTokens(true, false)[0] ?? null;
+}
+
+function hexDistance(a, b) {
+  const path = canvas.grid.measurePath([a.center, b.center]);
+  return Math.round(path.spaces ?? path.distance ?? 0);
+}
+
+function terrainKeysAt(scene, point, elevation = 0) {
+  const elevated = { x: point.x, y: point.y, elevation };
+  return [...(scene?.regions ?? [])]
+    .filter(region => {
+      try { return region.testPoint(elevated); } catch { return false; }
+    })
+    .map(region => region.getFlag(SYSTEM_ID, "terrain"))
+    .filter(Boolean);
+}
+
+function woodsValue(keys) {
+  if (keys.includes("heavyWoods")) return 2;
+  if (keys.includes("lightWoods")) return 1;
+  return 0;
+}
+
+// Woods in the target hex and in hexes between the two tokens, read from
+// Regions tagged with the BattleTech terrain presets.
+function measureWoods(attacker, target) {
+  const scene = target.document.parent;
+  const result = { targetWoods: 0, interveningWoods: 0, automatic: false };
+  try {
+    result.targetWoods = woodsValue(terrainKeysAt(scene, target.center, target.document.elevation));
+    const path = canvas.grid.getDirectPath([attacker.center, target.center]) ?? [];
+    for (const offset of path.slice(1, -1)) {
+      const center = canvas.grid.getCenterPoint(offset);
+      result.interveningWoods += woodsValue(terrainKeysAt(scene, center, 0));
+    }
+    result.automatic = true;
+  } catch (error) {
+    console.warn("BMFS | Could not measure woods automatically", error);
+  }
+  return result;
+}
+
+// --------------------------------------------------------------- attacks
+
+export function weaponBlockedReason(actor, weapon) {
+  const system = actor.system;
+  if (system.status.destroyed) return `${actor.name} is destroyed.`;
+  if (system.heat.shutdown) return `${actor.name} is shut down.`;
+  if (!system.pilot.conscious) return `${actor.name}'s MechWarrior is unconscious.`;
+  if (weapon.system.firedThisTurn) return `${weapon.name} has already fired this turn.`;
+  if (isLocationDestroyed(system, weapon.system.location)) {
+    return `${weapon.name} is in a destroyed location (${locationLabel(weapon.system.location)}).`;
+  }
+  return null;
+}
+
+function findAmmoBin(actor, weapon) {
+  const needed = Math.max(1, weapon.system.ammoPerShot);
+  const type = weapon.system.ammoType.trim().toLowerCase();
+  return actor.items.find(item => item.type === "ammo"
+    && item.system.ammoType.trim().toLowerCase() === type
+    && item.system.shots >= needed
+    && !isLocationDestroyed(actor.system, item.system.location)) ?? null;
+}
+
+function attackDialogContent({ actor, weapon, target, distance, range, direction, angle, facing, woods, base }) {
+  const directionOptions = Object.entries(ATTACK_DIRECTIONS)
+    .map(([key, label]) => `<option value="${key}" ${key === direction ? "selected" : ""}>${label}</option>`)
+    .join("");
+  const rows = base.modifiers
+    .map(m => `<li>${escape(m.label)} <strong>${signed(m.value)}</strong></li>`)
+    .join("");
+  return `<div class="bmfs-attack-dialog">
+    <p><strong>${escape(actor.name)}</strong> fires <strong>${escape(weapon.name)}</strong> at <strong>${escape(target.name)}</strong>.</p>
+    <p>Range ${distance} hexes (${escape(range.bracket)}). Attack from the ${escape(ATTACK_DIRECTIONS[direction])}
+      (angle ${angle}°, target facing ${facing}).</p>
+    <p class="hint">Automatic modifiers:</p>
+    <ul class="bmfs-modifier-list">${rows}</ul>
+    <div class="grid grid-2">
+      <label>Attack direction <select name="direction">${directionOptions}</select></label>
+      <label>Target hex woods <input name="targetWoods" type="number" value="${woods.targetWoods}"></label>
+      <label>Intervening woods <input name="interveningWoods" type="number" value="${woods.interveningWoods}"></label>
+      <label>Secondary target
+        <select name="secondaryTarget">
+          <option value="0">No</option>
+          <option value="1">Yes, in front arc (+1)</option>
+          <option value="2">Yes, side or rear arc (+2)</option>
+        </select>
+      </label>
+      <label>Other modifier <input name="other" type="number" value="0"></label>
+      <label class="bmfs-checkbox"><input name="partialCover" type="checkbox"> Partial cover (+1, leg hits strike cover)</label>
+    </div>
+    ${woods.automatic ? "" : `<p class="hint">Woods could not be read from Regions; enter them by hand.</p>`}
+  </div>`;
+}
+
+export async function fireWeapon(actor, weapon) {
+  const blocked = weaponBlockedReason(actor, weapon);
+  if (blocked) return ui.notifications.warn(blocked);
+
+  const attackerToken = tokenForActor(actor);
+  if (!attackerToken) return ui.notifications.warn(`Place ${actor.name} on the scene before attacking.`);
+  const targets = [...game.user.targets];
+  if (targets.length !== 1) return ui.notifications.warn("Target exactly one token (T key) before firing.");
+  const targetToken = targets[0];
+  if (targetToken === attackerToken) return ui.notifications.warn("A 'Mech cannot target itself.");
+  const targetActor = targetToken.actor;
+
+  let ammoBin = null;
+  if (weapon.system.ammoPerShot > 0) {
+    ammoBin = findAmmoBin(actor, weapon);
+    if (!ammoBin) {
+      return ui.notifications.warn(`No usable ${weapon.system.ammoType || "matching"} ammunition for ${weapon.name}.`);
+    }
+  }
+
+  const distance = hexDistance(attackerToken, targetToken);
+  const range = rangeBracket(distance, weapon.system.range, weapon.system.minRange);
+  const facing = facingFromRotation(targetToken.document.rotation);
+  const angle = firingAngle(bearing(targetToken.center, attackerToken.center), facing);
+  const autoDirection = attackDirection(angle);
+  const woods = measureWoods(attackerToken, targetToken);
+  const targetSystem = targetActor?.type === "mech" ? targetActor.system : null;
+
+  const toHitInput = {
+    gunnery: actor.system.pilot.gunnery,
+    range,
+    distance,
+    attackerMovement: actor.system.movement.attackerModifier,
+    targetMovement: targetSystem?.movement.targetModifier ?? 0,
+    attackerHeat: actor.system.heat.current,
+    attackerProne: actor.system.status.prone,
+    targetProne: targetSystem?.status.prone ?? false,
+    targetImmobile: Boolean(targetSystem && (targetSystem.heat.shutdown || !targetSystem.pilot.conscious)),
+    targetWoods: woods.targetWoods,
+    interveningWoods: woods.interveningWoods
+  };
+  const base = calculateToHit({ ...toHitInput, targetWoods: 0, interveningWoods: 0 });
+  if (!range.inRange) {
+    return ui.notifications.warn(`${targetToken.name} is ${distance} hexes away, beyond ${weapon.name}'s long range.`);
+  }
+
+  const choice = await foundry.applications.api.DialogV2.wait({
+    window: { title: `Fire ${weapon.name}` },
+    position: { width: 520 },
+    content: attackDialogContent({
+      actor, weapon, target: targetToken, distance, range,
+      direction: autoDirection, angle, facing, woods, base
+    }),
+    buttons: [
+      {
+        action: "fire",
+        label: "Fire",
+        icon: "fa-solid fa-crosshairs",
+        default: true,
+        callback: (event, button) => new foundry.applications.ux.FormDataExtended(button.form).object
+      },
+      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }
+    ],
+    rejectClose: false
+  });
+  if (!choice || choice === "cancel") return;
+
+  const direction = choice.direction in ATTACK_DIRECTIONS ? choice.direction : autoDirection;
+  const partialCover = Boolean(choice.partialCover);
+  const toHit = calculateToHit({
+    ...toHitInput,
+    targetWoods: Number(choice.targetWoods) || 0,
+    interveningWoods: Number(choice.interveningWoods) || 0,
+    partialCover,
+    secondaryTarget: Number(choice.secondaryTarget) || 0,
+    other: Number(choice.other) || 0
+  });
+
+  // An impossible shot is never declared, so it costs no heat or ammunition.
+  if (!toHit.possible) {
+    return ui.notifications.warn(`${weapon.name} cannot hit: ${toHit.reason} (needs ${toHit.target}).`);
+  }
+
+  await weapon.update({ "system.firedThisTurn": true });
+  await actor.update({ "system.heat.weapons": actor.system.heat.weapons + weapon.system.heat });
+  if (ammoBin) {
+    await ammoBin.update({ "system.shots": ammoBin.system.shots - Math.max(1, weapon.system.ammoPerShot) });
+  }
+
+  const rolls = [];
+  const attackRoll = await roll2d6("Attack");
+  rolls.push(attackRoll);
+  const hit = attackRoll.total >= toHit.target;
+
+  const hits = [];
+  let clusterText = "";
+  if (hit) {
+    let groups = [weapon.system.damage];
+    if (weapon.system.cluster.size > 1) {
+      const clusterRoll = await roll2d6("Cluster");
+      rolls.push(clusterRoll);
+      const missiles = clusterHits(weapon.system.cluster.size, clusterRoll.total);
+      groups = damageGroups(missiles, weapon.system.cluster.damagePerMissile, weapon.system.cluster.groupSize);
+      clusterText = `<p>Cluster roll ${clusterRoll.total}: ${missiles} of ${weapon.system.cluster.size} hit.</p>`;
+    }
+    for (const damage of groups) {
+      const locationRoll = await roll2d6("Location");
+      rolls.push(locationRoll);
+      const location = hitLocation(locationRoll.total, direction);
+      const coverHit = partialCover && isLegHit(location.location);
+      hits.push({ ...location, damage, coverHit });
+    }
+  }
+
+  const modifierList = toHit.modifiers
+    .map(m => `<li>${escape(m.label)} ${signed(m.value)}</li>`).join("");
+  const hitList = hits.map(h => `<li>${h.damage} damage → ${escape(locationLabel(h.location))}${h.rear ? " (rear)" : ""}`
+    + `${h.tac ? " <em>possible TAC</em>" : ""}${h.coverHit ? " — <em>strikes cover, no damage</em>" : ""}`
+    + ` <span class="hint">(roll ${h.roll})</span></li>`).join("");
+  const appliedHits = hits.filter(h => !h.coverHit && h.damage > 0);
+
+  const content = `<section class="bmfs-chat-card bmfs-attack-card">
+    <h3>${escape(actor.name)}: ${escape(weapon.name)} → ${escape(targetToken.name)}</h3>
+    <p>${distance} hexes, ${escape(range.bracket)} range, ${escape(ATTACK_DIRECTIONS[direction])} attack.
+      Needs <strong>${toHit.target}+</strong>, rolled <strong>${attackRoll.total}</strong>:
+      <strong class="${hit ? "bmfs-hit" : "bmfs-miss"}">${hit ? "HIT" : "MISS"}</strong></p>
+    <details><summary>To-hit modifiers</summary><ul>${modifierList}</ul></details>
+    ${clusterText}
+    ${hits.length ? `<ul class="bmfs-hit-list">${hitList}</ul>` : ""}
+    ${appliedHits.length && targetSystem
+      ? `<button type="button" class="bmfs-apply-damage"><i class="fa-solid fa-burst"></i> Apply damage to ${escape(targetToken.name)}</button>`
+      : ""}
+    <p class="hint">Heat +${weapon.system.heat}${ammoBin ? `; ${escape(ammoBin.name)} ${ammoBin.system.shots} shots left` : ""}.</p>
+  </section>`;
+
+  await ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ actor, token: attackerToken.document }),
+    content,
+    rolls,
+    flags: {
+      [SYSTEM_ID]: {
+        attack: {
+          targetTokenUuid: targetToken.document.uuid,
+          targetActorUuid: targetActor?.uuid ?? null,
+          weapon: weapon.name,
+          attacker: actor.name,
+          hits: appliedHits.map(({ location, rear, damage, tac }) => ({ location, rear, damage, tac })),
+          applied: false
+        }
+      }
+    }
+  });
+}
+
+// --------------------------------------------------------- damage + pilot
+
+async function pilotDamage(actor, hitsTaken, rolls, lines) {
+  const before = actor.system.pilot.hits;
+  const hits = Math.min(6, before + hitsTaken);
+  const result = { "system.pilot.hits": hits };
+  const target = consciousnessTarget(hits);
+  if (target === "dead") {
+    lines.push(`<li><strong>MechWarrior killed</strong> (${hits} hits).</li>`);
+    result["system.pilot.conscious"] = false;
+  } else if (actor.system.pilot.conscious && target) {
+    const roll = await roll2d6("Consciousness");
+    rolls.push(roll);
+    const conscious = roll.total >= target;
+    lines.push(`<li>MechWarrior takes ${hitsTaken} hit(s) (${hits} total). Consciousness ${target}+: rolled ${roll.total}, `
+      + `${conscious ? "stays conscious" : "<strong>knocked unconscious</strong>"}.</li>`);
+    if (!conscious) result["system.pilot.conscious"] = false;
+  } else {
+    lines.push(`<li>MechWarrior takes ${hitsTaken} hit(s) (${hits} total).</li>`);
+  }
+  return result;
+}
+
+/**
+ * Apply a list of hits to a 'Mech actor, roll criticals and pilot damage,
+ * update the actor once and return chat-ready results.
+ */
+export async function applyHitsToMech(actor, hits, { internalOnly = false } = {}) {
+  let state = damageState(actor);
+  const crits = actor.system.toObject().crits ?? {};
+  const rolls = [];
+  const lines = [];
+  let headHits = 0;
+
+  for (const hit of hits) {
+    const wasDestroyed = isLocationDestroyed(state, hit.location);
+    const result = applyDamage(state, { ...hit, internalOnly });
+    state = { armor: result.armor, structure: result.structure };
+    headHits += result.headHits;
+
+    const path = result.steps.map(step => {
+      if (step.note) return `${LOCATIONS[step.location].short} destroyed → transfer`;
+      const parts = [];
+      if (step.armor) parts.push(`${step.armor} armour${step.rear ? " (rear)" : ""}`);
+      if (step.structure) parts.push(`${step.structure} internal`);
+      return `${LOCATIONS[step.location].short}: ${parts.join(", ") || "0"}`;
+    }).join(" → ");
+    lines.push(`<li><strong>${hit.damage}</strong> to ${escape(locationLabel(hit.location))}: ${escape(path)}`
+      + `${result.overflow ? ` (${result.overflow} lost)` : ""}</li>`);
+    for (const destroyed of result.destroyed) {
+      lines.push(`<li class="bmfs-destroyed">${escape(locationLabel(destroyed))} destroyed.</li>`);
+    }
+
+    // Critical chances: every location whose internal structure was damaged,
+    // plus a Through-Armour Critical on a hit-location roll of 2.
+    const critLocations = new Set(result.structureDamaged);
+    if (hit.tac && !wasDestroyed) critLocations.add(hit.location);
+    for (const location of critLocations) {
+      if (isLocationDestroyed(state, location)) continue;
+      const roll = await roll2d6("Critical");
+      rolls.push(roll);
+      const crit = criticalDetermination(roll.total, location);
+      const label = escape(locationLabel(location));
+      if (crit.blownOff) {
+        const blown = blowOffLimb(state, location);
+        state = { armor: blown.armor, structure: blown.structure };
+        lines.push(`<li class="bmfs-destroyed">Critical roll ${roll.total}: ${label} <strong>blown off</strong>.</li>`);
+      } else if (crit.headDestroyed) {
+        const blown = blowOffLimb(state, "head");
+        state = { armor: blown.armor, structure: blown.structure };
+        lines.push(`<li class="bmfs-destroyed">Critical roll ${roll.total}: <strong>head destroyed</strong>.</li>`);
+      } else if (crit.crits) {
+        crits[location] = (crits[location] ?? 0) + crit.crits;
+        lines.push(`<li>Critical roll ${roll.total}: <strong>${crit.crits} critical hit(s)</strong> in ${label}. Resolve the slot(s) on the record sheet.</li>`);
+      } else {
+        lines.push(`<li>Critical roll ${roll.total}: no critical hit in ${label}.</li>`);
+      }
+    }
+  }
+
+  const update = {
+    "system.armor": state.armor,
+    "system.structure": state.structure,
+    "system.crits": crits
+  };
+  if (headHits) Object.assign(update, await pilotDamage(actor, headHits, rolls, lines));
+  const destroyed = isLocationDestroyed(state, "head") || isLocationDestroyed(state, "centerTorso");
+  if (destroyed && !actor.system.status.destroyed) {
+    update["system.status.destroyed"] = true;
+    lines.push(`<li class="bmfs-destroyed"><strong>${escape(actor.name)} is destroyed.</strong></li>`);
+  }
+  await actor.update(update);
+  return { rolls, lines };
+}
+
+async function onApplyDamageClick(message, button) {
+  const data = message.getFlag(SYSTEM_ID, "attack");
+  if (!data || data.applied) return ui.notifications.info("That damage has already been applied.");
+  const tokenDocument = data.targetTokenUuid ? await fromUuid(data.targetTokenUuid) : null;
+  const actor = tokenDocument?.actor ?? (data.targetActorUuid ? await fromUuid(data.targetActorUuid) : null);
+  if (!actor || actor.type !== "mech") return ui.notifications.warn("The target 'Mech could not be found.");
+  if (!actor.isOwner) return ui.notifications.warn(`Only the GM or ${actor.name}'s owner can apply this damage.`);
+
+  button.disabled = true;
+  const { rolls, lines } = await applyHitsToMech(actor, data.hits);
+  await ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ actor }),
+    content: `<section class="bmfs-chat-card"><h3>${escape(actor.name)} takes damage</h3>
+      <p class="hint">${escape(data.attacker)}'s ${escape(data.weapon)}</p><ul>${lines.join("")}</ul></section>`,
+    rolls
+  });
+  if (message.canUserModify(game.user, "update")) {
+    await message.setFlag(SYSTEM_ID, "attack", { ...data, applied: true });
+  }
+}
+
+export function registerChatHooks() {
+  Hooks.on("renderChatMessageHTML", (message, html) => {
+    const button = html.querySelector?.(".bmfs-apply-damage");
+    if (!button) return;
+    const data = message.getFlag(SYSTEM_ID, "attack");
+    if (data?.applied) {
+      button.disabled = true;
+      button.innerHTML = `<i class="fa-solid fa-check"></i> Damage applied`;
+      return;
+    }
+    button.addEventListener("click", event => {
+      event.preventDefault();
+      void onApplyDamageClick(message, button).catch(error => {
+        console.error("BMFS | Failed to apply damage", error);
+        ui.notifications.error(`Damage could not be applied: ${error.message}`);
+        button.disabled = false;
+      });
+    });
+  });
+}
+
+// ------------------------------------------------------------- heat phase
+
+export function movementResetUpdate() {
+  return {
+    "system.movement.mode": "stand",
+    "system.movement.hexesMoved": 0,
+    "system.movement.mpSpent": 0,
+    "system.movement.attackerModifier": 0,
+    "system.movement.targetModifier": 0,
+    "system.movement.heatGenerated": 0,
+    ...Object.fromEntries([
+      "roughHexes", "lightWoodsHexes", "heavyWoodsHexes", "rubbleHexes",
+      "waterDepth1Hexes", "waterDepth2Hexes", "waterDepth3PlusHexes",
+      "levelChanges", "facingChanges", "terrainCost", "requiredMp", "pilotingChecks"
+    ].map(field => [`system.movement.terrain.${field}`, 0]))
+  };
+}
+
+/**
+ * End Phase for one 'Mech: resolve heat, shutdown/restart, ammunition
+ * explosion and pilot recovery, then clear the turn's movement and firing.
+ */
+export async function endTurn(actor) {
+  if (actor?.type !== "mech") return;
+  const system = actor.system;
+  const rolls = [];
+  const lines = [];
+  const update = {};
+
+  const phase = resolveHeatPhase({
+    current: system.heat.current,
+    movementHeat: system.movement.heatGenerated,
+    weaponHeat: system.heat.weapons,
+    otherHeat: system.heat.other,
+    sinks: system.heat.sinks,
+    shutdown: system.heat.shutdown
+  });
+  lines.push(`<li>Heat ${phase.previous} + ${phase.generated} generated − ${phase.dissipation} dissipated = <strong>${phase.heat}</strong>.</li>`);
+  if (phase.movementPenalty) lines.push(`<li>Movement −${phase.movementPenalty} MP next turn; to-hit +${phase.firingModifier}.</li>`);
+  else if (phase.firingModifier) lines.push(`<li>To-hit +${phase.firingModifier} next turn.</li>`);
+
+  let shutdown = system.heat.shutdown;
+  const conscious = system.pilot.conscious && system.pilot.hits < 6;
+  if (system.status.destroyed) {
+    // Nothing else to resolve for a destroyed 'Mech.
+  } else if (shutdown) {
+    if (phase.restartTarget === "auto-restart") {
+      shutdown = false;
+      lines.push(`<li>Heat below 14: <strong>restarts</strong>.</li>`);
+    } else if (phase.restartTarget === "auto") {
+      lines.push(`<li>Heat 30+: remains shut down.</li>`);
+    } else if (conscious) {
+      const roll = await roll2d6("Restart");
+      rolls.push(roll);
+      shutdown = roll.total < phase.restartTarget;
+      lines.push(`<li>Restart ${phase.restartTarget}+: rolled ${roll.total}, ${shutdown ? "remains shut down" : "<strong>restarts</strong>"}.</li>`);
+    } else {
+      lines.push(`<li>MechWarrior unconscious: cannot restart.</li>`);
+    }
+  } else if (phase.shutdownTarget === "auto") {
+    shutdown = true;
+    lines.push(`<li class="bmfs-destroyed">Heat 30+: <strong>automatic shutdown</strong>. Make a Piloting Skill Roll (+3) or fall.</li>`);
+  } else if (phase.shutdownTarget) {
+    if (!conscious) {
+      shutdown = true;
+      lines.push(`<li class="bmfs-destroyed">MechWarrior unconscious: <strong>shuts down</strong>.</li>`);
+    } else {
+      const roll = await roll2d6("Shutdown");
+      rolls.push(roll);
+      shutdown = roll.total < phase.shutdownTarget;
+      lines.push(`<li>Avoid shutdown ${phase.shutdownTarget}+: rolled ${roll.total}, `
+        + `${shutdown ? "<strong>shuts down</strong>. Make a Piloting Skill Roll (+3) or fall" : "stays running"}.</li>`);
+    }
+  }
+
+  // Heat-induced ammunition explosion: the bin that would do most damage.
+  let explosion = null;
+  if (phase.ammoExplosionTarget && !system.status.destroyed) {
+    const roll = await roll2d6("Ammo explosion");
+    rolls.push(roll);
+    if (roll.total >= phase.ammoExplosionTarget) {
+      lines.push(`<li>Avoid ammunition explosion ${phase.ammoExplosionTarget}+: rolled ${roll.total}, safe.</li>`);
+    } else {
+      const bins = actor.items.filter(item => item.type === "ammo"
+        && !isLocationDestroyed(system, item.system.location))
+        .map(item => ({ id: item.id, name: item.name, location: item.system.location,
+          shots: item.system.shots, damagePerShot: item.system.damagePerShot }));
+      explosion = worstAmmoBin(bins);
+      lines.push(explosion
+        ? `<li class="bmfs-destroyed">Avoid ammunition explosion ${phase.ammoExplosionTarget}+: rolled ${roll.total}. `
+          + `<strong>${escape(explosion.name)} explodes</strong> for ${explosion.explosionDamage} internal damage.</li>`
+        : `<li>Ammunition explosion rolled ${roll.total}, but no loaded bin with damage per shot is installed.</li>`);
+    }
+  }
+
+  // Unconscious MechWarriors try to wake up in the End Phase.
+  if (!system.pilot.conscious && system.pilot.hits < 6) {
+    const target = consciousnessTarget(system.pilot.hits) ?? 2;
+    const roll = await roll2d6("Recover consciousness");
+    rolls.push(roll);
+    const awake = roll.total >= target;
+    if (awake) update["system.pilot.conscious"] = true;
+    lines.push(`<li>Regain consciousness ${target}+: rolled ${roll.total}, ${awake ? "<strong>wakes up</strong>" : "still unconscious"}.</li>`);
+  }
+
+  Object.assign(update, movementResetUpdate(), {
+    "system.heat.current": phase.heat,
+    "system.heat.weapons": 0,
+    "system.heat.other": 0,
+    "system.heat.shutdown": shutdown
+  });
+  await actor.update(update);
+
+  const firedWeapons = actor.items.filter(item => item.type === "weapon" && item.system.firedThisTurn);
+  if (firedWeapons.length) {
+    await actor.updateEmbeddedDocuments("Item", firedWeapons.map(item => ({ _id: item.id, "system.firedThisTurn": false })));
+  }
+  for (const token of actor.getActiveTokens(true, true)) {
+    const document = token.document ?? token;
+    await document.clearMovementHistory?.();
+  }
+
+  if (explosion) {
+    await actor.items.get(explosion.id)?.update({ "system.shots": 0 });
+    const result = await applyHitsToMech(actor, [{ location: explosion.location, damage: explosion.explosionDamage }], { internalOnly: true });
+    rolls.push(...result.rolls);
+    lines.push(...result.lines);
+    const pilot = {};
+    const pilotLines = [];
+    Object.assign(pilot, await pilotDamage(actor, 2, rolls, pilotLines));
+    await actor.update(pilot);
+    lines.push(...pilotLines);
+  }
+
+  await ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ actor }),
+    content: `<section class="bmfs-chat-card"><h3>${escape(actor.name)}: End Phase</h3><ul>${lines.join("")}</ul></section>`,
+    rolls
+  });
+}
+
+// Walking MP lost to heat (Running MP recalculated from it); Jumping is unaffected.
+export function effectiveMovementRatings(system) {
+  const penalty = heatMovementPenalty(system.heat.current);
+  if (!penalty) return { walk: system.movement.walk, run: system.movement.run, jump: system.movement.jump, penalty };
+  const walk = Math.max(0, system.movement.walk - penalty);
+  return { walk, run: Math.ceil(walk * 1.5), jump: system.movement.jump, penalty };
+}

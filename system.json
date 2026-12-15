@@ -1,15 +1,18 @@
 {
   "id": "battletech-foundry-system",
   "title": "BattleMech Foundry System",
-  "description": "BattleMech terrain-movement alpha for Foundry VTT 14.364 with Region-tagged terrain, automatic token-path validation, elevation, water, modifiers, MP validation, and movement heat.",
-  "version": "0.3.3-alpha.0",
+  "description": "Classic BattleTech for Foundry VTT 14: terrain movement, weapon attacks with automatic range, arc and woods modifiers, hit locations, cluster hits, damage transfer, criticals, pilot damage and the heat scale. Fork of BattleMech Foundry System 0.3.3-alpha.0.",
+  "version": "0.4.0-alpha.0",
   "compatibility": {
     "minimum": "14.364",
-    "verified": "14.364"
+    "verified": "14.371"
   },
   "authors": [
     {
-      "name": "PJ and contributors"
+      "name": "PJ and contributors (original BattleMech Foundry System)"
+    },
+    {
+      "name": "Andrew (fork)"
     }
   ],
   "esmodules": [
@@ -36,7 +39,7 @@
     }
   },
   "grid": {
-    "type": 1,
+    "type": 4,
     "distance": 1,
     "units": "hex"
   },
