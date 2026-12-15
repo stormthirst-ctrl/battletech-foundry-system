@@ -54,6 +54,14 @@ The system bundles weapon statistics only (generated from MegaMek's weapon defin
    cleared. Heat effects on movement and to-hit apply automatically next turn. You can turn off the automatic
    End Phase in the system settings.
 
+## 0.7.1-alpha.0 — Token facing fix
+
+- 'Mech token art now faces down, the way Foundry expects token art to face, so Foundry's automatic token
+  rotation turns 'Mechs to face the way they move instead of walking backwards. Portraits stay upright.
+- Facing for attack direction follows the same convention (rotation 0 = facing south).
+- On first load, the GM's client updates existing 'Mechs and placed tokens to the new art and turns placed tokens
+  round so they keep their facing.
+
 ## 0.7.0-alpha.0 — Record-sheet layout
 
 - The 'Mech sheet is laid out like a Classic BattleTech record sheet (an original design, not the printed art):
@@ -70,7 +78,7 @@ The system bundles weapon statistics only (generated from MegaMek's weapon defin
 - Every 'Mech gets MegaMek's top-down sprite as its portrait and token, matched the way MegaMek does it (exact
   variant, then chassis, then a weight-class default). 4,075 of the 4,104 compendium 'Mechs have their own art.
 - Imported `.mtf` files get sprites too; re-importing keeps any art you chose yourself.
-- Sprites are greyscale: set a token's **Tint Color** to colour each side. They face up (north), matching facing 0.
+- Sprites are greyscale: set a token's **Tint Color** to colour each side.
 - `tools/build-mech-sprites.py` regenerates `assets/mechs/` from MegaMek's images.
 
 ## 0.6.0-alpha.0 — BattleMechs compendium

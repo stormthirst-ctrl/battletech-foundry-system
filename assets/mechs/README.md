@@ -10,4 +10,8 @@ MegaMek Data © The MegaMek Team, licensed under
 non-commercial use only, credit MegaMek, share adaptations under the same terms.
 BattleMech and 'Mech are registered trademarks of The Topps Company, Inc.
 
+`assets/mechs/` holds upright sprites for portraits; `assets/mechs/tokens/` holds the same sprites turned to face
+down, which is how Foundry expects token art to face at rotation 0 (core auto-rotation turns that side toward
+the direction of movement).
+
 The sprites are greyscale so they can be coloured: set a token's **Tint Color** to give each side its own colours.

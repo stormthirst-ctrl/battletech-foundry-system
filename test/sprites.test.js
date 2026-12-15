@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultSprite, spriteFile, spritePath } from "../module/sprites.js";
+import { defaultSprite, spriteFile, spritePath, tokenSpritePath } from "../module/sprites.js";
 
 const index = {
   exact: { "atlas as7-k": "Atlas_7K.webp", "black hawk (nova) a": "BlackHawk_A.webp" },
@@ -16,4 +16,5 @@ test("sprite lookup: exact, chassis, Clan names, weight-class default", () => {
   assert.deepEqual([15, 20, 40, 60, 80, 120].map(defaultSprite),
     ["default_ultra_light.webp", "default_light.webp", "default_medium.webp", "default_heavy.webp", "default_assault.webp", "default_super_heavy.webp"]);
   assert.equal(spritePath(index, { chassis: "Atlas" }), "systems/battletech-foundry-system/assets/mechs/Atlas.webp");
+  assert.equal(tokenSpritePath(index, { chassis: "Atlas" }), "systems/battletech-foundry-system/assets/mechs/tokens/Atlas.webp");
 });

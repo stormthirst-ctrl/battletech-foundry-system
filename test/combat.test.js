@@ -65,10 +65,13 @@ test("firing angle rotates the bearing into the target's facing", () => {
   const southEast = { x: 86.6, y: 50 };
   assert.equal(attackDirection(firingAngle(bearing(target, southEast), 0)), "right");
   assert.equal(attackDirection(firingAngle(bearing(target, { x: 100, y: 0 }), 0)), "front");
-  assert.equal(facingFromRotation(0), 0);
-  assert.equal(facingFromRotation(180), 3);
-  assert.equal(facingFromRotation(-60), 5);
-  assert.equal(facingFromRotation(359), 0);
+  // Foundry art faces down at rotation 0: a token moved north is rotated 180.
+  assert.equal(facingFromRotation(0), 3);
+  assert.equal(facingFromRotation(180), 0);
+  assert.equal(facingFromRotation(-120), 1);
+  assert.equal(facingFromRotation(240), 1);
+  assert.equal(facingFromRotation(120), 5);
+  assert.equal(facingFromRotation(179), 0);
 });
 
 test("hit location table rows", () => {

@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compilePack } from "@foundryvtt/foundryvtt-cli";
 import { mtfToActorData } from "../module/mtf.js";
-import { spritePath } from "../module/sprites.js";
+import { spritePath, tokenSpritePath } from "../module/sprites.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE = path.join(ROOT, "data", "megamek", "meks");
@@ -103,6 +103,7 @@ for (const file of walk(SOURCE)) {
   }
   const actorId = id(`actor:${relative}`);
   const img = spritePath(SPRITES, data.unit);
+  const tokenImg = tokenSpritePath(SPRITES, data.unit);
   const items = data.items.map((item, index) => {
     const itemId = id(`item:${relative}:${index}`);
     return {
@@ -138,7 +139,7 @@ for (const file of walk(SOURCE)) {
       disposition: 0,
       width: 1,
       height: 1,
-      texture: { src: img, fit: "contain", scaleX: 1, scaleY: 1 }
+      texture: { src: tokenImg, fit: "contain", scaleX: 1, scaleY: 1 }
     },
     flags: { [SYSTEM.id]: { source: `MegaMek mm-data: ${relative}` } },
     _stats: STATS

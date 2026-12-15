@@ -1,6 +1,6 @@
 // Foundry side of MegaMek .mtf import: dialog, Actor creation and re-import.
 import { mtfToActorData } from "./mtf.js";
-import { SPRITE_PATH, spritePath } from "./sprites.js";
+import { SPRITE_PATH, spritePath, tokenSpritePath } from "./sprites.js";
 
 let spriteIndex = null;
 async function sprites() {
@@ -49,12 +49,13 @@ function reportLines(name, report) {
 /** Create a new 'Mech Actor from .mtf text. */
 export async function createMechFromMtf(text, { folder = null } = {}) {
   const data = mtfToActorData(text);
-  const img = spritePath(await sprites(), data.unit);
+  const index = await sprites();
+  const img = spritePath(index, data.unit);
   const actor = await Actor.create({
     name: data.name,
     type: "mech",
     img,
-    prototypeToken: tokenData(data.name, img),
+    prototypeToken: tokenData(data.name, tokenSpritePath(index, data.unit)),
     folder,
     system: systemFromImport(data),
     items: data.items
@@ -71,8 +72,9 @@ export async function reimportMech(actor, text) {
   // Give the 'Mech its sprite unless someone has chosen their own art.
   const defaultArt = !actor.img || actor.img === CONST.DEFAULT_TOKEN || actor.img.startsWith(SPRITE_PATH);
   if (defaultArt) {
-    const img = spritePath(await sprites(), data.unit);
-    await actor.update({ img, prototypeToken: tokenData(actor.prototypeToken?.name ?? actor.name, img) });
+    const index = await sprites();
+    const img = spritePath(index, data.unit);
+    await actor.update({ img, prototypeToken: tokenData(actor.prototypeToken?.name ?? actor.name, tokenSpritePath(index, data.unit)) });
   }
   system.movement = { ...system.movement, mode: "stand", hexesMoved: 0, mpSpent: 0, attackerModifier: 0, targetModifier: 0, heatGenerated: 0 };
   await actor.update({ system });

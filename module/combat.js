@@ -96,10 +96,11 @@ export function bearing(from, to) {
   return (degrees + 360) % 360;
 }
 
-// Facing 0-5 from a Foundry token rotation in degrees (0 = facing up/north,
-// each hexside is 60 degrees clockwise).
+// Facing 0-5 (0 = north, clockwise by hexside) from a Foundry token rotation.
+// Foundry token art faces down (south) at rotation 0, so rotation 0 is facing 3;
+// this matches core auto-rotation, which turns that side toward the movement.
 export function facingFromRotation(rotation = 0) {
-  return ((Math.round(int(rotation) / 60) % 6) + 6) % 6;
+  return ((Math.round((Number(rotation) + 180) / 60) % 6) + 6) % 6;
 }
 
 // Firing angle: direction from the target to the attacker, relative to the

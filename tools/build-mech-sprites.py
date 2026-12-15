@@ -2,8 +2,9 @@
 """Copy MegaMek's 'Mech sprites into assets/mechs/ and write the name index.
 
 Usage: python3 tools/build-mech-sprites.py PATH_TO_MM_DATA/data/images/units
-Needs Pillow. Sprites are doubled with nearest-neighbour scaling (crisp pixel art)
-and saved as lossless WebP. The index (assets/mechs/mekset.json) mirrors MegaMek's
+Needs Pillow. Sprites are doubled with nearest-neighbour scaling (crisp pixel art) and saved as
+lossless WebP: upright in assets/mechs/ for portraits, and turned to face down (as
+Foundry expects of token art) in assets/mechs/tokens/. The index (assets/mechs/mekset.json) mirrors MegaMek's
 mekset.txt: "exact" maps "Chassis Model" and "chassis" maps "Chassis" to a file.
 """
 import json, os, re, sys
@@ -12,7 +13,7 @@ from PIL import Image
 src = sys.argv[1]
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 out = os.path.join(root, "assets", "mechs")
-os.makedirs(out, exist_ok=True)
+os.makedirs(os.path.join(out, "tokens"), exist_ok=True)
 
 def target_name(relative):
     folder, name = relative.split("/", 1)
@@ -40,7 +41,11 @@ for folder in ("meks", "defaults"):
                 continue
             image = Image.open(os.path.join(src, relative)).convert("RGBA")
             image = image.resize((image.width * 2, image.height * 2), Image.NEAREST)
+            # Portraits stay upright. Foundry token art faces down (south) at
+            # rotation 0, and core auto-rotation turns that side toward the
+            # movement, so token copies are turned round.
             image.save(os.path.join(out, target_name(relative)), "WEBP", lossless=True, method=6)
+            image.rotate(180).save(os.path.join(out, "tokens", target_name(relative)), "WEBP", lossless=True, method=6)
             converted += 1
 
 with open(os.path.join(out, "mekset.json"), "w", encoding="utf-8") as handle:

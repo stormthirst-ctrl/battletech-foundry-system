@@ -19,6 +19,7 @@ import * as combatRules from "../module/combat.js";
 import { registerImportHooks, showImportDialog } from "../module/foundry-import.js";
 import { SLOT_KIND_LABELS } from "../module/criticals.js";
 import * as recordSheet from "../module/record-sheet.js";
+import { SPRITE_PATH } from "../module/sprites.js";
 import {
   criticalEffects,
   effectiveMovementRatings,
@@ -30,7 +31,7 @@ import {
 } from "../module/foundry-combat.js";
 
 const SYSTEM_ID = "battletech-foundry-system";
-const SYSTEM_VERSION = "0.7.0-alpha.0";
+const SYSTEM_VERSION = "0.7.1-alpha.0";
 const TARGET_FOUNDRY = "14.364";
 const pendingTokenMovementPlans = new Map();
 const terrainInputFields = [
@@ -638,6 +639,9 @@ Hooks.once("init", () => {
     type: Boolean,
     default: true
   });
+  game.settings.register(SYSTEM_ID, "tokenArtVersion", {
+    scope: "world", config: false, type: Number, default: 0
+  });
   registerChatHooks();
   registerImportHooks();
 
@@ -666,7 +670,39 @@ Hooks.once("init", () => {
   });
 });
 
+// 0.7.1: 'Mech token art now faces down, like all Foundry token art, so core
+// auto-rotation turns 'Mechs the right way. Point existing 'Mechs and placed
+// tokens at the down-facing images and turn placed tokens round so they keep
+// the same facing. Runs once per world, by the GM.
+async function migrateTokenArt() {
+  if (!game.user.isGM || game.settings.get(SYSTEM_ID, "tokenArtVersion") >= 1) return;
+  const prefix = `${SPRITE_PATH}/`;
+  const upright = src => typeof src === "string" && src.startsWith(prefix) && !src.startsWith(`${prefix}tokens/`);
+  const turned = src => `${prefix}tokens/${src.slice(prefix.length)}`;
+  let actors = 0;
+  let tokens = 0;
+  for (const actor of game.actors) {
+    const src = actor.prototypeToken?.texture?.src;
+    if (actor.type === "mech" && upright(src)) {
+      await actor.update({ "prototypeToken.texture.src": turned(src) });
+      actors += 1;
+    }
+  }
+  for (const scene of game.scenes) {
+    const updates = scene.tokens
+      .filter(token => upright(token.texture?.src))
+      .map(token => ({ _id: token.id, "texture.src": turned(token.texture.src), rotation: (token.rotation + 180) % 360 }));
+    if (updates.length) {
+      await scene.updateEmbeddedDocuments("Token", updates, { animate: false });
+      tokens += updates.length;
+    }
+  }
+  await game.settings.set(SYSTEM_ID, "tokenArtVersion", 1);
+  if (actors || tokens) ui.notifications.info(`BattleMech token art updated: ${actors} 'Mech(s), ${tokens} placed token(s).`);
+}
+
 Hooks.once("ready", () => {
+  void migrateTokenArt().catch(error => console.error("BMFS | Token art update failed", error));
   const foundryVersion = game.version ?? game.release?.version ?? "unknown";
   const generation = game.release?.generation ?? "unknown";
 

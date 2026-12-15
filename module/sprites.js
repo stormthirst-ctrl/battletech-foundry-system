@@ -32,6 +32,12 @@ export function spriteFile(index, { chassis = "", clanName = "", model = "", ton
   return defaultSprite(tonnage);
 }
 
+// Upright sprite for portraits.
 export function spritePath(index, unit) {
   return `${SPRITE_PATH}/${spriteFile(index, unit)}`;
+}
+
+// Token sprite, facing down as Foundry token art does at rotation 0.
+export function tokenSpritePath(index, unit) {
+  return `${SPRITE_PATH}/tokens/${spriteFile(index, unit)}`;
 }
