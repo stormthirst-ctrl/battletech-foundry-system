@@ -55,6 +55,21 @@ The system bundles weapon statistics only (generated from MegaMek's weapon defin
    cleared. Heat effects on movement and to-hit apply automatically next turn. You can turn off the automatic
    End Phase in the system settings.
 
+## 0.8.0-alpha.0 — Argon Combat HUD
+
+Install and enable **Argon - Combat HUD (CORE)** (`enhancedcombathud`) and the system adds a BattleTech HUD to it;
+no separate adaptation module is needed. Toggle it with the crossed swords in the Token Controls or Shift + A.
+
+- **Portrait:** 'Mech sprite, tonnage, Gunnery/Piloting, heat (coloured by danger), total armour and internal
+  structure, pilot hits, and shut-down/prone/unconscious status.
+- **Movement:** Stand Still / Walk / Run / Jump buttons with current MP after heat and leg damage, the to-hit and
+  heat cost in their tooltips, and Argon's MP bar for the chosen mode.
+- **Weapons:** one button per weapon, in record-sheet order, with shots left from its ammunition bins. Target a
+  token (or use Argon's target picker) and click to fire; right-click opens the weapon. Fired weapons change
+  colour, and weapons that can't fire are greyed out with the reason in their tooltip.
+- **Heat:** an End Phase button whose tooltip forecasts the heat level and its to-hit and MP effects.
+- **Pass Turn** from Argon, and a **Damage** drawer listing armour and structure by location and critical damage.
+
 ## 0.7.2-alpha.0 — Automatic damage option
 
 - New world setting **Apply weapon damage automatically** (Game Settings → Configure Settings → System Settings).

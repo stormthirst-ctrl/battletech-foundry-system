@@ -191,3 +191,6 @@
 .bmfs .bmfs-record .rs-heat-info { margin-top: 6px; display: grid; gap: 2px; }
 .bmfs .bmfs-record .rs-heat-info button { margin-top: 4px; background: #fff; border: 1.5px solid var(--rs-line); font-weight: 700; }
 .bmfs .bmfs-tab[data-tab="configure"] td input[type="number"] { width: 64px; min-width: 0; display: inline-block; }
+
+/* Argon Combat HUD: weapons that cannot fire right now */
+.extended-combat-hud .bmfs-hud-blocked { filter: grayscale(1) brightness(0.6); }
