@@ -6,6 +6,7 @@ import fs from "node:fs";
 
 const hooks = {};
 globalThis.Hooks = { on: (name, fn) => { (hooks[name] ??= []).push(fn); }, once: (name, fn) => { (hooks[name] ??= []).push(fn); } };
+globalThis.console.info = () => {};
 globalThis.ui = { notifications: { warn() {}, info() {}, error() {} } };
 globalThis.foundry = { utils: { escapeHTML: s => s, deepClone: o => structuredClone(o) } };
 const settings = { autoEndPhase: true };
@@ -63,7 +64,8 @@ test("the HUD registers for 'Mechs and builds every panel", async () => {
   assert.match(portrait.description, /55 tons · Gunnery 3 \/ Piloting 4 · Kai/);
   const blocks = await portrait.getStatBlocks();
   assert.equal(blocks[0][1].text, "6");
-  assert.equal(blocks[1][1].text, String(hud.damageTotals(actor.system).armor));
+  const totals = hud.damageTotals(actor.system);
+  assert.equal(blocks[1][1].text, `${totals.armor}/${totals.armorMax}`);
   assert.equal(portrait.isDead, false);
 
   assert.equal(new registered.movement().movementMax, 4, "walk 5 minus 1 MP for heat 6");

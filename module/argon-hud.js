@@ -99,6 +99,7 @@ export function registerArgonHud() {
   Hooks.once("setup", () => skipArgonModuleCheck());
   Hooks.on("argonInit", CoreHUD => {
     if (game.system.id !== SYSTEM_ID) return;
+    console.info("BMFS | Registering the BattleTech Argon Combat HUD");
     const ARGON = CoreHUD.ARGON;
     const { ActionPanel } = ARGON.MAIN;
     const { ActionButton, ItemButton } = ARGON.MAIN.BUTTONS;
@@ -127,9 +128,9 @@ export function registerArgonHud() {
         const heat = system.heat.current;
         const blocks = [
           [{ text: "Heat" }, { text: String(heat), color: heatColor(heat) }],
-          [{ text: "Armor" }, { text: `${totals.armor}`, color: "var(--ech-fore)" }, { text: `/ ${totals.armorMax}` }],
-          [{ text: "Internal" }, { text: `${totals.structure}`, color: totals.structure < totals.structureMax ? "var(--ech-danger, #c0392b)" : "var(--ech-fore)" }, { text: `/ ${totals.structureMax}` }],
-          [{ text: "Pilot hits" }, { text: `${system.pilot.hits}/6`, color: system.pilot.hits ? "var(--ech-danger, #c0392b)" : "var(--ech-fore)" }]
+          [{ text: "Armor" }, { text: `${totals.armor}/${totals.armorMax}`, color: totals.armor < totals.armorMax ? "var(--ech-movement-dashMovement-background, #e2a400)" : undefined }],
+          [{ text: "IS" }, { text: `${totals.structure}/${totals.structureMax}`, color: totals.structure < totals.structureMax ? "var(--ech-danger, #c0392b)" : undefined }],
+          [{ text: "Hits" }, { text: `${system.pilot.hits}`, color: system.pilot.hits ? "var(--ech-danger, #c0392b)" : undefined }]
         ];
         const status = [];
         if (system.heat.shutdown) status.push("Shut down");

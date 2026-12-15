@@ -55,6 +55,12 @@ The system bundles weapon statistics only (generated from MegaMek's weapon defin
    cleared. Heat effects on movement and to-hit apply automatically next turn. You can turn off the automatic
    End Phase in the system settings.
 
+## 0.8.2-alpha.0
+
+- Combat HUD polish: icons sit inside their buttons, the portrait's Armor / IS / Hits figures no longer wrap, and the
+  browser console logs "BMFS | Registering the BattleTech Argon Combat HUD" when the HUD loads.
+- Checked against Argon CORE 6.0.8's own component classes and templates.
+
 ## 0.8.1-alpha.0
 
 - Argon CORE no longer shows "System specific module not installed or not active": the BattleTech HUD is built
