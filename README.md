@@ -55,6 +55,12 @@ The system bundles weapon statistics only (generated from MegaMek's weapon defin
    cleared. Heat effects on movement and to-hit apply automatically next turn. You can turn off the automatic
    End Phase in the system settings.
 
+## 0.9.2-alpha.0
+
+- Fixed "Damage could not be applied automatically: This Roll contains terms that cannot be synchronously
+  evaluated". Critical slot dice are now rolled like every other roll, so they work with manual or physical
+  dice entry and dice modules.
+
 ## 0.9.1-alpha.0 — Screen shake and earthquakes
 
 - A destroyed 'Mech now shakes everyone's view as it explodes; heavier 'Mechs shake harder.

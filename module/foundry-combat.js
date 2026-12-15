@@ -31,7 +31,7 @@ import {
   hasCase,
   legMovement,
   lifeSupportPilotDamage,
-  rollCriticalSlot,
+  rollCriticalSlotAsync,
   weaponToHitModifier
 } from "./criticals.js";
 
@@ -348,13 +348,15 @@ async function pilotDamage(actor, hitsTaken, rolls, lines) {
   return result;
 }
 
-// Dice for critical slot rolls. rollCriticalSlot needs dice on demand, so a
+// Dice for critical slot rolls. rollCriticalSlotAsync asks for dice one at a time, so a
 // pool of d6 results is rolled up front and refilled when it runs out.
+// Rolled with evaluate(), not evaluateSync(): synchronous rolls fail when dice
+// can't be rolled instantly (manual or physical dice entry, dice modules).
 function d6Pool(rolls) {
   let pool = [];
-  return () => {
+  return async () => {
     if (!pool.length) {
-      const roll = new Roll("12d6").evaluateSync();
+      const roll = await new Roll("12d6").evaluate();
       roll.bmfsLabel = "Critical slot";
       rolls.push(roll);
       pool = roll.dice[0].results.map(result => result.result);
@@ -412,9 +414,9 @@ export async function applyHitsToMech(actor, hits, { internalOnly = false } = {}
       + `${escape(locationLabel(location))}${vented ? " (CASE stops it spreading)" : ""}. MechWarrior takes 2 hits.</li>`);
   };
 
-  const resolveSlotCritical = location => {
+  const resolveSlotCritical = async location => {
     const list = slots[location] ?? [];
-    const pick = rollCriticalSlot(list, d6);
+    const pick = await rollCriticalSlotAsync(list, d6);
     if (!pick) {
       lines.push(`<li>No critical slots left to hit in ${escape(locationLabel(location))}.</li>`);
       return;
@@ -488,7 +490,7 @@ export async function applyHitsToMech(actor, hits, { internalOnly = false } = {}
         crits[location] = (crits[location] ?? 0) + crit.crits;
         lines.push(`<li>Critical roll ${roll.total}: <strong>${crit.crits} critical hit(s)</strong> in ${label}.</li>`);
         if (slots[location]?.length) {
-          for (let i = 0; i < crit.crits; i += 1) resolveSlotCritical(location);
+          for (let i = 0; i < crit.crits; i += 1) await resolveSlotCritical(location);
         } else {
           lines.push(`<li class="hint">No slot table for this 'Mech: choose the slot(s) on the record sheet, or import it from an .mtf file.</li>`);
         }

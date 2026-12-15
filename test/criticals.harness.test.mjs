@@ -8,12 +8,18 @@ let dice = [];
 let slotDice = [];
 globalThis.Roll = class {
   constructor(formula) { this.formula = formula; }
-  async evaluate() { this.total = dice.length ? dice.shift() : 7; return this; }
-  evaluateSync() {
-    const n = Number(this.formula.split("d")[0]);
-    this.dice = [{ results: Array.from({ length: n }, () => ({ result: slotDice.length ? slotDice.shift() : 1 })) }];
+  async evaluate() {
+    await Promise.resolve(); // like manual or physical dice entry: never instant
+    if (this.formula === "12d6") {
+      this.dice = [{ results: Array.from({ length: 12 }, () => ({ result: slotDice.length ? slotDice.shift() : 1 })) }];
+      this.total = this.dice[0].results.reduce((sum, die) => sum + die.result, 0);
+    } else {
+      this.total = dice.length ? dice.shift() : 7;
+    }
     return this;
   }
+  // Foundry throws this when the dice can't be rolled instantly; the system must not rely on it.
+  evaluateSync() { throw new Error("This Roll contains terms that cannot be synchronously evaluated."); }
 };
 const chat = [];
 globalThis.ChatMessage = { create: async data => { chat.push(data); return data; }, getSpeaker: () => ({}) };

@@ -208,3 +208,16 @@ test("pilot consciousness and ammo bins", () => {
   assert.equal(bin.id, "b");
   assert.equal(bin.explosionDamage, 50);
 });
+
+test("async critical slot picks match the sync rules", async () => {
+  const { rollCriticalSlot, rollCriticalSlotAsync } = await import("../module/criticals.js");
+  const slots = Array.from({ length: 12 }, (_, i) => ({ name: `S${i}`, hittable: i !== 0 && i !== 7, destroyed: i === 3 }));
+  const sequence = [1, 1, 2, 4, 5, 2, 6, 6];
+  const syncDice = [...sequence];
+  const asyncDice = [...sequence];
+  const sync = rollCriticalSlot(slots, () => syncDice.shift());
+  const viaAsync = await rollCriticalSlotAsync(slots, async () => asyncDice.shift());
+  assert.deepEqual(viaAsync, sync);
+  // (1,1) slot 0 not hittable, (2,4) slot 3 destroyed, (5,2) slot 7 not hittable, (6,6) slot 11.
+  assert.deepEqual(sync, { index: 11, rolls: [1, 1, 2, 4, 5, 2, 6, 6] });
+});

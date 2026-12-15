@@ -24,18 +24,20 @@ export function hittableSlots(slots = []) {
  * 6-slot locations roll once. Empty, armour/structure and already destroyed
  * slots are rolled again. Returns { index, rolls } or null if nothing can be hit.
  */
-export function rollCriticalSlot(slots = [], d6) {
+// The slot-picking rules as a generator: it yields each time it needs a d6, so
+// the same rules run with instant dice (tests) or awaited Foundry rolls.
+function* pickCriticalSlot(slots) {
   if (!hittableSlots(slots).length) return null;
   const rolls = [];
   for (let attempt = 0; attempt < 200; attempt += 1) {
     let index;
     if (slots.length > 6) {
-      const half = d6();
-      const slot = d6();
+      const half = yield;
+      const slot = yield;
       rolls.push(half, slot);
       index = (half <= 3 ? 0 : 6) + (slot - 1);
     } else {
-      const slot = d6();
+      const slot = yield;
       rolls.push(slot);
       index = slot - 1;
     }
@@ -44,6 +46,21 @@ export function rollCriticalSlot(slots = [], d6) {
   }
   // Pathological dice: fall back to the first hittable slot.
   return { index: hittableSlots(slots)[0].index, rolls };
+}
+
+export function rollCriticalSlot(slots = [], d6) {
+  const picker = pickCriticalSlot(slots);
+  let step = picker.next();
+  while (!step.done) step = picker.next(d6());
+  return step.value;
+}
+
+/** Same as rollCriticalSlot, but d6 may return a promise (Foundry dice). */
+export async function rollCriticalSlotAsync(slots = [], d6) {
+  const picker = pickCriticalSlot(slots);
+  let step = picker.next();
+  while (!step.done) step = picker.next(await d6());
+  return step.value;
 }
 
 function countDestroyed(slots, kind) {
