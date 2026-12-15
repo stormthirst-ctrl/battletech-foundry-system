@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const hooks = {};
-globalThis.Hooks = { on: (name, fn) => { (hooks[name] ??= []).push(fn); } };
+globalThis.Hooks = { on: (name, fn) => { (hooks[name] ??= []).push(fn); }, once: (name, fn) => { (hooks[name] ??= []).push(fn); } };
 globalThis.ui = { notifications: { warn() {}, info() {}, error() {} } };
 globalThis.foundry = { utils: { escapeHTML: s => s, deepClone: o => structuredClone(o) } };
 const settings = { autoEndPhase: true };
