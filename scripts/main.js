@@ -18,6 +18,7 @@ import {
 import * as combatRules from "../module/combat.js";
 import { registerImportHooks, showImportDialog } from "../module/foundry-import.js";
 import { SLOT_KIND_LABELS } from "../module/criticals.js";
+import * as recordSheet from "../module/record-sheet.js";
 import {
   criticalEffects,
   effectiveMovementRatings,
@@ -29,7 +30,7 @@ import {
 } from "../module/foundry-combat.js";
 
 const SYSTEM_ID = "battletech-foundry-system";
-const SYSTEM_VERSION = "0.5.0-alpha.0";
+const SYSTEM_VERSION = "0.7.0-alpha.0";
 const TARGET_FOUNDRY = "14.364";
 const pendingTokenMovementPlans = new Map();
 const terrainInputFields = [
@@ -52,7 +53,7 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static DEFAULT_OPTIONS = {
     tag: "form",
     classes: ["bmfs", "bmfs-mech-sheet", "bmfs-sheet-form"],
-    position: { width: 820, height: 760 },
+    position: { width: 1100, height: 900 },
     window: { resizable: true },
     form: {
       handler: BMFSMechSheet.onSubmitForm,
@@ -69,7 +70,12 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       fireWeapon: BMFSMechSheet.onFireWeapon,
       endTurn: BMFSMechSheet.onEndTurn,
       importMtf: BMFSMechSheet.onImportMtf,
-      toggleSlot: BMFSMechSheet.onToggleSlot
+      toggleSlot: BMFSMechSheet.onToggleSlot,
+      switchTab: BMFSMechSheet.onSwitchTab,
+      armorPip: BMFSMechSheet.onArmorPip,
+      structurePip: BMFSMechSheet.onStructurePip,
+      heatLevel: BMFSMechSheet.onHeatLevel,
+      pilotHit: BMFSMechSheet.onPilotHit
     }
   };
 
@@ -130,10 +136,17 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       if (info.toHit) damageNotes.push(`${locationLabel(arm)} weapons +${info.toHit} to-hit`);
     }
     if (ratings.legDamage) damageNotes.push(`Leg damage: Walking ${ratings.walk + ratings.penalty} MP before heat`);
+    const short = key => combatRules.LOCATIONS[key]?.short ?? key;
     return {
       ...context,
       actor: this.actor,
       system,
+      activeTab: this.activeTab ?? "record",
+      armor: recordSheet.armorDiagram(system),
+      structure: recordSheet.structureDiagram(system),
+      heatRows: recordSheet.heatScale(system.heat.current, projected.heat),
+      hitBoxes: recordSheet.warriorHitBoxes(system.pilot.hits),
+      critColumns: recordSheet.critTable(system.slots ?? {}, system.crits ?? {}, system.structure),
       locations,
       ratings,
       slotLocations,
@@ -155,6 +168,9 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         system: item.system,
         locationLabel: locationLabel(item.system.location),
         blocked: weaponBlockedReason(this.actor, item),
+        locShort: `${short(item.system.location)}${item.system.rearMounted ? " (R)" : ""}`,
+        damageLabel: recordSheet.damageLabel(item.system),
+        toHitLabel: item.system.toHitModifier > 0 ? `+${item.system.toHitModifier}` : String(item.system.toHitModifier),
         destroyed: Boolean(item.system.mountId && effects.destroyedMounts.has(item.system.mountId))
       })),
       equipment: this.actor.items.filter(item => item.type === "equipment").map(item => ({
@@ -162,6 +178,8 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       })),
       ammo: this.actor.items.filter(item => item.type === "ammo").map(item => ({
         id: item.id, name: item.name, system: item.system, locationLabel: locationLabel(item.system.location),
+        locShort: short(item.system.location),
+        shortName: item.name.replace(/\s*Ammo\b/i, "").replace(/\(Half\)/i, "½"),
         destroyed: Boolean(item.system.mountId && effects.destroyedMounts.has(item.system.mountId))
       })),
       movementModes: MOVEMENT_MODES,
@@ -297,6 +315,46 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static async onEndTurn(event, target) {
     event.preventDefault();
     await endTurn(this.actor);
+  }
+
+  // Tabs switch in place, without a re-render; the choice survives re-renders.
+  static onSwitchTab(event, target) {
+    event.preventDefault();
+    this.activeTab = target.dataset.tab;
+    for (const element of this.element.querySelectorAll("[data-tab]")) {
+      element.classList.toggle("active", element.dataset.tab === this.activeTab);
+    }
+  }
+
+  static async onArmorPip(event, target) {
+    event.preventDefault();
+    const { location, face } = target.dataset;
+    const armor = this.actor.system.armor[location];
+    const key = face === "rear" ? "rear" : "front";
+    const max = face === "rear" ? armor.maxRear : armor.maxFront;
+    const value = Math.min(max, recordSheet.pipClickValue(armor[key], Number(target.dataset.index)));
+    await this.actor.update({ [`system.armor.${location}.${key}`]: value });
+  }
+
+  static async onStructurePip(event, target) {
+    event.preventDefault();
+    const { location } = target.dataset;
+    const structure = this.actor.system.structure[location];
+    const value = Math.min(structure.max, recordSheet.pipClickValue(structure.value, Number(target.dataset.index)));
+    await this.actor.update({ [`system.structure.${location}.value`]: value });
+  }
+
+  static async onHeatLevel(event, target) {
+    event.preventDefault();
+    await this.actor.update({ "system.heat.current": Number(target.dataset.heat) });
+  }
+
+  // Click a hit box to set hits to it; click the last marked box to clear it.
+  static async onPilotHit(event, target) {
+    event.preventDefault();
+    const box = Number(target.dataset.box);
+    const hits = this.actor.system.pilot.hits === box ? box - 1 : box;
+    await this.actor.update({ "system.pilot.hits": hits });
   }
 
   static async onImportMtf(event, target) {

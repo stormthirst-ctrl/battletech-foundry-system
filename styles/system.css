@@ -73,3 +73,121 @@
 .bmfs-import-dialog label { display: flex; flex-direction: column; gap: 3px; font-weight: 600; margin-bottom: 8px; }
 .bmfs-import-dialog .hint { opacity: 0.8; font-style: italic; }
 .directory .bmfs-import-mtf { flex: 1 1 100%; margin-top: 4px; }
+
+/* ------------------------------------------------------------------ tabs */
+.bmfs .rs-header { align-items: center; }
+.bmfs .rs-header .profile-img { width: 64px; height: 56px; object-fit: contain; border: none; image-rendering: pixelated; }
+.bmfs .rs-header h1 { margin: 0 0 4px; }
+.bmfs .bmfs-tabs { display: flex; gap: 4px; }
+.bmfs .bmfs-tabs a { padding: 3px 10px; border: 1px solid #777; border-bottom: none; border-radius: 5px 5px 0 0; cursor: pointer; opacity: 0.75; }
+.bmfs .bmfs-tabs a.active { opacity: 1; font-weight: 700; background: rgb(0 0 0 / 12%); }
+.bmfs .bmfs-tab { display: none; }
+.bmfs .bmfs-tab.active { display: block; }
+.bmfs .rs-status { display: flex; gap: 6px; }
+.bmfs .rs-badge { background: #444; color: #fff; padding: 2px 8px; border-radius: 10px; font-size: 0.85em; font-weight: 700; text-transform: uppercase; }
+.bmfs .rs-badge.destroyed { background: #a3201b; }
+.bmfs input.bmfs-max { width: 56px; min-width: 0; display: inline-block; }
+
+/* ---------------------------------------------------------- record sheet */
+.bmfs .bmfs-record {
+  --rs-ink: #161616;
+  --rs-paper: #f3f0e8;
+  --rs-line: #1d1d1d;
+  --rs-mark: #b3261e;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px;
+  background: var(--rs-paper);
+  color: var(--rs-ink);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.bmfs .bmfs-record .rs-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.bmfs .bmfs-record .rs-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px; }
+.bmfs .bmfs-record .rs-box { border: 2px solid var(--rs-line); border-radius: 10px; padding: 0 8px 8px; background: #fff; position: relative; }
+.bmfs .bmfs-record .rs-title {
+  margin: 0 -8px 6px; padding: 3px 10px; background: var(--rs-line); color: #fff;
+  border-radius: 7px 7px 0 0; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; border: none;
+}
+.bmfs .bmfs-record .rs-subtitle { margin: 8px 0 2px; font-size: 11px; font-weight: 800; text-transform: uppercase; border: none; }
+.bmfs .bmfs-record small { font-weight: 400; opacity: 0.7; }
+.bmfs .bmfs-record .hint { color: #555; }
+.bmfs .bmfs-record button { color: var(--rs-ink); }
+
+/* 'Mech data */
+.bmfs .bmfs-record .rs-kv { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.bmfs .bmfs-record .rs-kv span, .bmfs .bmfs-record .rs-mp > span:first-child { font-size: 10px; text-transform: uppercase; opacity: 0.7; }
+.bmfs .bmfs-record .rs-mp { display: flex; gap: 14px; align-items: baseline; margin-top: 4px; }
+.bmfs .bmfs-record table { border-collapse: collapse; width: 100%; }
+.bmfs .bmfs-record th, .bmfs .bmfs-record td { border: none; padding: 1px 3px; text-align: left; color: var(--rs-ink); }
+.bmfs .bmfs-record .rs-weapons th { font-size: 10px; text-transform: uppercase; border-bottom: 1.5px solid var(--rs-line); }
+.bmfs .bmfs-record .rs-weapons td { border-bottom: 1px dotted #aaa; white-space: nowrap; }
+.bmfs .bmfs-record .rs-weapons td.rs-wname { white-space: normal; font-weight: 600; }
+.bmfs .bmfs-record .rs-weapons .item-actions button { width: 26px; min-width: 26px; height: 22px; line-height: 1; padding: 0; background: #fff; border: 1px solid #888; }
+.bmfs .bmfs-record .rs-weapons .item-actions button:not([disabled]):hover { background: #ffe0d6; border-color: var(--rs-mark); }
+.bmfs .bmfs-record .rs-ammo { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; align-items: baseline; }
+.bmfs .bmfs-record .rs-ammo > span:first-child { font-size: 10px; text-transform: uppercase; font-weight: 800; }
+.bmfs .bmfs-record .rs-ammo-bin { white-space: nowrap; }
+.bmfs .bmfs-record .rs-ammo-bin.empty { opacity: 0.5; }
+
+/* warrior data */
+.bmfs .bmfs-record .rs-warrior-row { display: grid; grid-template-columns: 1fr 70px 70px; gap: 8px; }
+.bmfs .bmfs-record .rs-warrior-row label { font-size: 10px; text-transform: uppercase; }
+.bmfs .bmfs-record .rs-warrior-row input { background: transparent; border: none; border-bottom: 1px solid var(--rs-line); border-radius: 0; color: var(--rs-ink); font-size: 13px; font-weight: 700; height: 22px; }
+.bmfs .bmfs-record .rs-hits { margin-top: 6px; }
+.bmfs .bmfs-record .rs-hits th { font-size: 10px; text-transform: uppercase; width: 110px; }
+.bmfs .bmfs-record .rs-hits td { text-align: center; padding: 1px; }
+.bmfs .bmfs-record .rs-hitbox { width: 100%; height: 24px; background: #fff; border: 1.5px solid var(--rs-line); border-radius: 3px; font-weight: 700; }
+.bmfs .bmfs-record .rs-hitbox.marked { background: var(--rs-line); color: #fff; }
+.bmfs .bmfs-record .rs-cons { font-weight: 700; font-size: 11px; }
+.bmfs .bmfs-record .rs-alert { color: var(--rs-mark); font-weight: 800; text-transform: uppercase; margin: 4px 0 0; }
+
+/* critical hit table */
+.bmfs .bmfs-record .rs-crit-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.bmfs .bmfs-record .rs-crit-column { display: flex; flex-direction: column; gap: 6px; }
+.bmfs .bmfs-record .rs-crit-loc h4 { margin: 0 0 1px; font-size: 11px; font-weight: 800; text-transform: uppercase; border-bottom: 1.5px solid var(--rs-line); }
+.bmfs .bmfs-record .rs-crit-loc.destroyed h4 { color: var(--rs-mark); text-decoration: line-through; }
+.bmfs .bmfs-record .rs-crit-group { display: grid; grid-template-columns: 18px 1fr; }
+.bmfs .bmfs-record .rs-crit-group-label { font-size: 9px; font-weight: 700; writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; border-right: 1px solid #999; margin-right: 3px; opacity: 0.8; }
+.bmfs .bmfs-record .rs-crit-group:not(:has(.rs-crit-group-label)) ol { grid-column: span 2; }
+.bmfs .bmfs-record .rs-crit-group ol { list-style: none; margin: 0 0 2px; padding: 0; }
+.bmfs .bmfs-record .rs-crit-group li { display: flex; gap: 3px; line-height: 15px; font-size: 11px; white-space: nowrap; overflow: hidden; border-left: 2px solid transparent; padding-left: 2px; }
+.bmfs .bmfs-record .rs-crit-group li.continues, .bmfs .bmfs-record .rs-crit-group li.continued { border-left-color: var(--rs-line); }
+.bmfs .bmfs-record .rs-crit-n { width: 13px; flex: none; opacity: 0.6; }
+.bmfs .bmfs-record .rs-crit-group li button { all: unset; cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
+.bmfs .bmfs-record .rs-crit-group li button:hover { text-decoration: underline; }
+.bmfs .bmfs-record .rs-crit-group li.system button { font-weight: 700; }
+.bmfs .bmfs-record .rs-crit-group li.filler button { font-style: italic; opacity: 0.65; }
+.bmfs .bmfs-record .rs-crit-group li.empty .rs-roll-again { opacity: 0.4; font-style: italic; }
+.bmfs .bmfs-record .rs-crit-group li.destroyed button { color: var(--rs-mark); text-decoration: line-through; }
+
+/* armour and structure diagrams */
+.bmfs .bmfs-record .rs-diagrams { display: grid; grid-template-columns: 1fr; justify-items: center; }
+.bmfs .bmfs-record .rs-svg { width: 100%; height: auto; display: block; }
+.bmfs .bmfs-record .rs-front { max-width: 330px; }
+.bmfs .bmfs-record .rs-rear { width: 100%; max-width: 330px; }
+.bmfs .bmfs-record .rs-caption { font-size: 10px; text-align: center; margin: 2px 0 0; opacity: 0.7; }
+.bmfs .bmfs-record .rs-loc polygon { fill: #f7f5ef; stroke: var(--rs-line); stroke-width: 2; stroke-linejoin: round; }
+.bmfs .bmfs-record .rs-loc.destroyed polygon { fill: #e9c9c5; stroke: var(--rs-mark); stroke-dasharray: 5 3; }
+.bmfs .bmfs-record .rs-loc-label { font-size: 11px; font-weight: 800; text-anchor: middle; fill: var(--rs-ink); font-family: sans-serif; }
+.bmfs .bmfs-record .pip { stroke: var(--rs-line); stroke-width: 1.1; cursor: pointer; }
+.bmfs .bmfs-record .pip.intact { fill: #fff; }
+.bmfs .bmfs-record .pip.lost { fill: var(--rs-line); }
+.bmfs .bmfs-record .rs-structure .pip.lost { fill: var(--rs-mark); stroke: var(--rs-mark); }
+.bmfs .bmfs-record .pip:hover { stroke: var(--rs-mark); stroke-width: 2; }
+.bmfs .bmfs-record .rs-structure .rs-svg { max-width: 260px; margin: 0 auto; }
+.bmfs .bmfs-record .rs-damage-notes { margin: 4px 0 0; padding-left: 16px; color: var(--rs-mark); font-weight: 600; }
+
+/* heat scale */
+.bmfs .bmfs-record .rs-heat-scale { font-size: 10.5px; }
+.bmfs .bmfs-record .rs-heat-scale tr { cursor: pointer; }
+.bmfs .bmfs-record .rs-heat-scale td { padding: 0 3px; line-height: 13px; border-bottom: 1px solid #ddd; }
+.bmfs .bmfs-record .rs-heat-n { width: 30px; font-weight: 800; text-align: right; border-right: 1.5px solid var(--rs-line); }
+.bmfs .bmfs-record .rs-heat-scale tr.filled .rs-heat-n { background: #f2b9a6; }
+.bmfs .bmfs-record .rs-heat-scale tr.current td { background: var(--rs-mark); color: #fff; }
+.bmfs .bmfs-record .rs-heat-scale tr.projected td { outline: 2px dashed var(--rs-mark); outline-offset: -2px; }
+.bmfs .bmfs-record .rs-heat-scale tr:hover td { background: #ffe0d6; color: var(--rs-ink); }
+.bmfs .bmfs-record .rs-heat-info { margin-top: 6px; display: grid; gap: 2px; }
+.bmfs .bmfs-record .rs-heat-info button { margin-top: 4px; background: #fff; border: 1.5px solid var(--rs-line); font-weight: 700; }
+.bmfs .bmfs-tab[data-tab="configure"] td input[type="number"] { width: 64px; min-width: 0; display: inline-block; }

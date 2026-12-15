@@ -1,34 +1,178 @@
 <div class="bmfs-mech-content">
-<header class="sheet-header">
+  <header class="sheet-header rs-header">
     <img class="profile-img" src="{{actor.img}}" alt="{{actor.name}}">
     <div class="header-fields">
       <h1><input name="name" type="text" value="{{actor.name}}" placeholder="BattleMech Name"></h1>
-      <div class="bmfs-header-actions">
-        <button type="button" data-action="importMtf"><i class="fa-solid fa-file-import"></i> Import .mtf</button>
-        {{#if system.mech.engine}}<span class="hint">{{system.mech.techBase}} · {{system.mech.engine}} · {{system.mech.gyro}}</span>{{/if}}
-      </div>
-      <div class="grid grid-4">
-        <label>Chassis <input name="system.mech.chassis" type="text" value="{{system.mech.chassis}}"></label>
-        <label>Variant <input name="system.mech.variant" type="text" value="{{system.mech.variant}}"></label>
-        <label>Tons <input name="system.mech.tonnage" type="number" value="{{system.mech.tonnage}}"></label>
-        <label>Role <input name="system.mech.role" type="text" value="{{system.mech.role}}"></label>
-      </div>
+      <nav class="bmfs-tabs">
+        <a data-action="switchTab" data-tab="record" class="{{#if (eq activeTab "record")}}active{{/if}}"><i class="fa-solid fa-file-lines"></i> Record Sheet</a>
+        <a data-action="switchTab" data-tab="turn" class="{{#if (eq activeTab "turn")}}active{{/if}}"><i class="fa-solid fa-person-walking"></i> Turn</a>
+        <a data-action="switchTab" data-tab="configure" class="{{#if (eq activeTab "configure")}}active{{/if}}"><i class="fa-solid fa-screwdriver-wrench"></i> Configure</a>
+      </nav>
+    </div>
+    <div class="rs-status">
+      {{#if system.status.destroyed}}<span class="rs-badge destroyed">Destroyed</span>{{/if}}
+      {{#if system.heat.shutdown}}<span class="rs-badge">Shut down</span>{{/if}}
+      {{#if system.status.prone}}<span class="rs-badge">Prone</span>{{/if}}
     </div>
   </header>
 
-  <section class="panel">
-    <h2>Pilot</h2>
-    <div class="grid grid-4">
-      <label>Name <input name="system.pilot.name" type="text" value="{{system.pilot.name}}"></label>
-      <label>Gunnery <input name="system.pilot.gunnery" type="number" value="{{system.pilot.gunnery}}"></label>
-      <label>Piloting <input name="system.pilot.piloting" type="number" value="{{system.pilot.piloting}}"></label>
-      <label>Hits <input name="system.pilot.hits" type="number" min="0" max="6" value="{{system.pilot.hits}}"></label>
+  <section class="bmfs-tab {{#if (eq activeTab "record")}}active{{/if}}" data-tab="record">
+  <div class="bmfs-record">
+    <div class="rs-col rs-left">
+      <section class="rs-box rs-mechdata">
+        <h3 class="rs-title">'Mech Data</h3>
+        <div class="rs-kv">
+          <div><span>Type</span> <strong>{{actor.name}}</strong></div>
+          <div><span>Tonnage</span> <strong>{{system.mech.tonnage}}</strong></div>
+          <div><span>Tech Base</span> <strong>{{system.mech.techBase}}</strong></div>
+        </div>
+        <div class="rs-mp">
+          <span>Movement Points</span>
+          <span>Walking <strong>{{ratings.walk}}</strong>{{#if ratings.reduced}}<small>/{{system.movement.walk}}</small>{{/if}}</span>
+          <span>Running <strong>{{ratings.run}}</strong>{{#if ratings.reduced}}<small>/{{system.movement.run}}</small>{{/if}}</span>
+          <span>Jumping <strong>{{ratings.jump}}</strong>{{#if ratings.jumpReduced}}<small>/{{system.movement.jump}}</small>{{/if}}</span>
+        </div>
+        <h4 class="rs-subtitle">Weapons &amp; Equipment Inventory <small>(hexes)</small></h4>
+        <table class="rs-weapons">
+          <thead><tr><th>Type</th><th>Loc</th><th>Ht</th><th>Dmg</th><th>Min</th><th>Sht</th><th>Med</th><th>Lng</th><th></th></tr></thead>
+          <tbody>
+            {{#each weapons as |item|}}
+            <tr data-item-id="{{item.id}}" class="{{#if item.system.firedThisTurn}}bmfs-fired{{/if}} {{#if item.destroyed}}bmfs-item-destroyed{{/if}}">
+              <td class="rs-wname">{{item.name}}{{#if item.system.toHitModifier}} <small>({{item.toHitLabel}})</small>{{/if}}</td>
+              <td>{{item.locShort}}</td>
+              <td>{{item.system.heat}}</td>
+              <td>{{item.damageLabel}}</td>
+              <td>{{#if item.system.minRange}}{{item.system.minRange}}{{else}}—{{/if}}</td>
+              <td>{{item.system.range.short}}</td>
+              <td>{{item.system.range.medium}}</td>
+              <td>{{item.system.range.long}}</td>
+              <td class="item-actions"><button type="button" data-action="fireWeapon" title="{{#if item.blocked}}{{item.blocked}}{{else}}Fire {{item.name}} at your target{{/if}}" {{#if item.blocked}}disabled{{/if}}><i class="fa-solid fa-crosshairs"></i></button></td>
+            </tr>
+            {{else}}
+            <tr><td colspan="9" class="hint">No weapons. Import an .mtf or drag weapons onto the sheet.</td></tr>
+            {{/each}}
+          </tbody>
+        </table>
+        {{#if ammo.length}}
+        <div class="rs-ammo">
+          <span>Ammo</span>
+          {{#each ammo as |item|}}<span class="rs-ammo-bin {{#if item.destroyed}}bmfs-item-destroyed{{/if}} {{#unless item.system.shots}}empty{{/unless}}" title="{{item.locationLabel}}">{{item.shortName}} <strong>{{item.system.shots}}</strong> <small>{{item.locShort}}</small></span>{{/each}}
+        </div>
+        {{/if}}
+      </section>
+
+      <section class="rs-box rs-warrior">
+        <h3 class="rs-title">Warrior Data</h3>
+        <div class="rs-warrior-row">
+          <label>Name <input name="system.pilot.name" type="text" value="{{system.pilot.name}}" placeholder="MechWarrior"></label>
+          <label class="rs-skill">Gunnery <input name="system.pilot.gunnery" type="number" value="{{system.pilot.gunnery}}"></label>
+          <label class="rs-skill">Piloting <input name="system.pilot.piloting" type="number" value="{{system.pilot.piloting}}"></label>
+        </div>
+        <table class="rs-hits">
+          <tr><th>Hits Taken</th>{{#each hitBoxes as |b|}}<td><button type="button" class="rs-hitbox {{#if b.marked}}marked{{/if}}" data-action="pilotHit" data-box="{{b.box}}" title="Set hits to {{b.box}}">{{b.box}}</button></td>{{/each}}</tr>
+          <tr><th>Consciousness #</th>{{#each hitBoxes as |b|}}<td class="rs-cons">{{b.consciousness}}</td>{{/each}}</tr>
+        </table>
+        {{#unless system.pilot.conscious}}<p class="rs-alert">Unconscious</p>{{/unless}}
+      </section>
+
+      <section class="rs-box rs-crits">
+        <h3 class="rs-title">Critical Hit Table</h3>
+        <div class="rs-crit-columns">
+          {{#each critColumns as |column|}}
+          <div class="rs-crit-column">
+            {{#each column as |loc|}}
+            <div class="rs-crit-loc {{#if loc.destroyed}}destroyed{{/if}}">
+              <h4>{{loc.label}}</h4>
+              {{#if loc.hasSlots}}
+              {{#each loc.groups as |group|}}
+              <div class="rs-crit-group">
+                {{#if group.label}}<span class="rs-crit-group-label">{{group.label}}</span>{{/if}}
+                <ol>
+                  {{#each group.rows as |row|}}
+                  <li class="{{#if row.destroyed}}destroyed{{/if}} {{#if row.empty}}empty{{/if}} {{#if row.filler}}filler{{/if}} {{#if row.system}}system{{/if}} {{#if row.continues}}continues{{/if}} {{#if row.continued}}continued{{/if}}"><span class="rs-crit-n">{{row.number}}.</span>{{#if row.clickable}}<button type="button" data-action="toggleSlot" data-location="{{loc.key}}" data-index="{{row.index}}">{{row.name}}</button>{{else}}<span class="rs-roll-again">{{row.name}}</span>{{/if}}</li>
+                  {{/each}}
+                </ol>
+              </div>
+              {{/each}}
+              {{else}}
+              <p class="hint">{{loc.crits}} critical hit(s). Import an .mtf for the slot table.</p>
+              {{/if}}
+            </div>
+            {{/each}}
+          </div>
+          {{/each}}
+        </div>
+      </section>
     </div>
-    <div class="bmfs-status-row">
-      <label class="bmfs-checkbox"><input name="system.pilot.conscious" type="checkbox" {{#if system.pilot.conscious}}checked{{/if}}> Conscious</label>
+
+    <div class="rs-col rs-right">
+      <section class="rs-box rs-armor">
+        <h3 class="rs-title">Armor Diagram</h3>
+        <div class="rs-diagrams">
+          <svg class="rs-svg rs-front" viewBox="0 -14 300 374" role="img" aria-label="Front armour">
+            {{#each armor.front as |loc|}}
+            <g class="rs-loc {{#if loc.destroyed}}destroyed{{/if}}">
+              <polygon points="{{loc.points}}"/>
+              <text class="rs-loc-label" x="{{loc.labelX}}" y="{{loc.labelY}}">{{loc.label}} {{loc.current}}</text>
+              {{#each loc.pips as |pip|}}<circle class="pip {{#if pip.intact}}intact{{else}}lost{{/if}}" cx="{{pip.cx}}" cy="{{pip.cy}}" r="{{loc.radius}}" data-action="armorPip" data-location="{{loc.key}}" data-face="front" data-index="{{pip.index}}"/>{{/each}}
+            </g>
+            {{/each}}
+          </svg>
+          <div class="rs-rear">
+            <svg class="rs-svg" viewBox="0 0 300 126" role="img" aria-label="Rear armour">
+              {{#each armor.rear as |loc|}}
+              <g class="rs-loc {{#if loc.destroyed}}destroyed{{/if}}">
+                <polygon points="{{loc.points}}"/>
+                <text class="rs-loc-label" x="{{loc.labelX}}" y="{{loc.labelY}}">{{loc.label}} (R) {{loc.current}}</text>
+                {{#each loc.pips as |pip|}}<circle class="pip {{#if pip.intact}}intact{{else}}lost{{/if}}" cx="{{pip.cx}}" cy="{{pip.cy}}" r="{{loc.radius}}" data-action="armorPip" data-location="{{loc.key}}" data-face="rear" data-index="{{pip.index}}"/>{{/each}}
+              </g>
+              {{/each}}
+            </svg>
+            <p class="rs-caption">Rear torso armour. Click a circle to mark damage; click a marked one to repair.</p>
+          </div>
+        </div>
+      </section>
+
+      <div class="rs-row">
+        <section class="rs-box rs-structure">
+          <h3 class="rs-title">Internal Structure</h3>
+          <svg class="rs-svg" viewBox="0 -14 300 374" role="img" aria-label="Internal structure">
+            {{#each structure as |loc|}}
+            <g class="rs-loc {{#if loc.destroyed}}destroyed{{/if}}">
+              <polygon points="{{loc.points}}"/>
+              <text class="rs-loc-label" x="{{loc.labelX}}" y="{{loc.labelY}}">{{loc.label}} {{loc.current}}</text>
+              {{#each loc.pips as |pip|}}<circle class="pip {{#if pip.intact}}intact{{else}}lost{{/if}}" cx="{{pip.cx}}" cy="{{pip.cy}}" r="{{loc.radius}}" data-action="structurePip" data-location="{{loc.key}}" data-index="{{pip.index}}"/>{{/each}}
+            </g>
+            {{/each}}
+          </svg>
+          {{#if damageNotes.length}}
+          <ul class="rs-damage-notes">{{#each damageNotes as |note|}}<li>{{note}}</li>{{/each}}</ul>
+          {{/if}}
+        </section>
+
+        <section class="rs-box rs-heat">
+          <h3 class="rs-title">Heat Scale</h3>
+          <table class="rs-heat-scale">
+            {{#each heatRows as |row|}}
+            <tr class="{{#if row.filled}}filled{{/if}} {{#if row.current}}current{{/if}} {{#if row.projected}}projected{{/if}}" data-action="heatLevel" data-heat="{{row.heat}}" title="Set heat level to {{row.heat}}">
+              <td class="rs-heat-n">{{row.heat}}{{#if row.current}}<i class="fa-solid fa-caret-left"></i>{{/if}}</td>
+              <td class="rs-heat-fx">{{row.effects}}</td>
+            </tr>
+            {{/each}}
+          </table>
+          <div class="rs-heat-info">
+            <div>Heat Sinks <strong>{{system.heat.sinkCount}}</strong> {{#if system.heat.doubleSinks}}Double{{else}}Single{{/if}}</div>
+            <div>Dissipation <strong>{{effectiveSinks}}</strong></div>
+            <div>This turn <strong>+{{heatInfo.thisTurn}}</strong> → <strong>{{heatInfo.projected}}</strong></div>
+            <button type="button" data-action="endTurn"><i class="fa-solid fa-hourglass-end"></i> End Phase</button>
+          </div>
+        </section>
+      </div>
     </div>
+  </div>
   </section>
 
+  <section class="bmfs-tab {{#if (eq activeTab "turn")}}active{{/if}}" data-tab="turn">
   <section class="panel">
     <h2>Movement and Heat</h2>
     <div class="grid grid-4">
@@ -97,31 +241,56 @@
       <button type="button" data-action="resetHeat"><i class="fa-solid fa-temperature-arrow-down"></i> Reset Heat</button>
     </div>
   </section>
-
-  <section class="panel">
-    <h2>Armor and Internal Structure</h2>
-    <table>
-      <thead><tr><th>Location</th><th>Front</th><th>Rear</th><th>Internal</th><th>Crits</th></tr></thead>
-      <tbody>
-        {{#each locations as |loc|}}
-        <tr class="{{#if loc.destroyed}}bmfs-location-destroyed{{/if}}">
-          <td>{{loc.label}}{{#if loc.destroyed}} <em>(destroyed)</em>{{/if}}</td>
-          <td><input name="system.armor.{{loc.key}}.front" type="number" min="0" max="{{loc.armor.maxFront}}" value="{{loc.armor.front}}"> / {{loc.armor.maxFront}}</td>
-          <td>{{#if loc.hasRear}}<input name="system.armor.{{loc.key}}.rear" type="number" min="0" max="{{loc.armor.maxRear}}" value="{{loc.armor.rear}}"> / {{loc.armor.maxRear}}{{else}}—{{/if}}</td>
-          <td><input name="system.structure.{{loc.key}}.value" type="number" min="0" max="{{loc.structure.max}}" value="{{loc.structure.value}}"> / {{loc.structure.max}}</td>
-          <td><input name="system.crits.{{loc.key}}" type="number" min="0" value="{{loc.crits}}"></td>
-        </tr>
-        {{/each}}
-      </tbody>
-    </table>
-  </section>
-
   {{#if damageNotes.length}}
   <section class="panel bmfs-damage-notes">
     <h2>Critical Damage</h2>
     <ul>{{#each damageNotes as |note|}}<li>{{note}}</li>{{/each}}</ul>
   </section>
   {{/if}}
+  </section>
+
+  <section class="bmfs-tab {{#if (eq activeTab "configure")}}active{{/if}}" data-tab="configure">
+  <section class="panel">
+    <h2>'Mech</h2>
+    <div class="bmfs-header-actions">
+      <button type="button" data-action="importMtf"><i class="fa-solid fa-file-import"></i> Import .mtf</button>
+      {{#if system.mech.engine}}<span class="hint">{{system.mech.techBase}} · {{system.mech.engine}} · {{system.mech.gyro}}</span>{{/if}}
+    </div>
+      <div class="grid grid-4">
+        <label>Chassis <input name="system.mech.chassis" type="text" value="{{system.mech.chassis}}"></label>
+        <label>Variant <input name="system.mech.variant" type="text" value="{{system.mech.variant}}"></label>
+        <label>Tons <input name="system.mech.tonnage" type="number" value="{{system.mech.tonnage}}"></label>
+        <label>Role <input name="system.mech.role" type="text" value="{{system.mech.role}}"></label>
+      </div>
+  </section>
+
+  <section class="panel">
+    <h2>Pilot</h2>
+    <div class="grid grid-4">
+      <label>Hits <input name="system.pilot.hits" type="number" min="0" max="6" value="{{system.pilot.hits}}"></label>
+    </div>
+    <div class="bmfs-status-row">
+      <label class="bmfs-checkbox"><input name="system.pilot.conscious" type="checkbox" {{#if system.pilot.conscious}}checked{{/if}}> Conscious</label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Armor and Internal Structure</h2>
+    <table>
+      <thead><tr><th>Location</th><th>Front (max)</th><th>Rear (max)</th><th>Internal (max)</th><th>Crits</th></tr></thead>
+      <tbody>
+        {{#each locations as |loc|}}
+        <tr class="{{#if loc.destroyed}}bmfs-location-destroyed{{/if}}">
+          <td>{{loc.label}}{{#if loc.destroyed}} <em>(destroyed)</em>{{/if}}</td>
+          <td><input name="system.armor.{{loc.key}}.front" type="number" min="0" max="{{loc.armor.maxFront}}" value="{{loc.armor.front}}"> / <input class="bmfs-max" name="system.armor.{{loc.key}}.maxFront" type="number" min="0" value="{{loc.armor.maxFront}}"></td>
+          <td>{{#if loc.hasRear}}<input name="system.armor.{{loc.key}}.rear" type="number" min="0" max="{{loc.armor.maxRear}}" value="{{loc.armor.rear}}"> / <input class="bmfs-max" name="system.armor.{{loc.key}}.maxRear" type="number" min="0" value="{{loc.armor.maxRear}}">{{else}}—{{/if}}</td>
+          <td><input name="system.structure.{{loc.key}}.value" type="number" min="0" max="{{loc.structure.max}}" value="{{loc.structure.value}}"> / <input class="bmfs-max" name="system.structure.{{loc.key}}.max" type="number" min="0" value="{{loc.structure.max}}"></td>
+          <td><input name="system.crits.{{loc.key}}" type="number" min="0" value="{{loc.crits}}"></td>
+        </tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </section>
 
   <section class="panel">
     <h2>Weapons</h2>
@@ -197,29 +366,7 @@
       </tbody>
     </table>
   </section>
-
-  {{#if slotLocations.length}}
-  <section class="panel">
-    <h2>Critical Slots</h2>
-    <p class="hint">Click a slot to mark it destroyed or repaired (a weapon or heat sink toggles all its slots). Critical hits pick slots automatically.</p>
-    <div class="bmfs-slot-grid">
-      {{#each slotLocations as |loc|}}
-      <div class="bmfs-slot-location">
-        <h3>{{loc.label}}</h3>
-        <ol>
-          {{#each loc.slots as |slot|}}
-          <li class="bmfs-slot {{#if slot.destroyed}}destroyed{{/if}} {{#unless slot.hittable}}unhittable{{/unless}}">
-            {{#if slot.isEmpty}}<span class="bmfs-slot-name">—</span>{{else}}
-            <button type="button" data-action="toggleSlot" data-location="{{loc.key}}" data-index="{{slot.index}}" title="{{slot.kindLabel}}">{{slot.name}}</button>
-            {{/if}}
-          </li>
-          {{/each}}
-        </ol>
-      </div>
-      {{/each}}
-    </div>
   </section>
-  {{/if}}
 
   <div class="button-row bmfs-save-row">
     <button type="submit"><i class="fa-solid fa-floppy-disk"></i> Save Changes</button>

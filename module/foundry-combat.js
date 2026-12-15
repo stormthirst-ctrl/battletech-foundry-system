@@ -745,5 +745,10 @@ export function effectiveMovementRatings(system) {
   const changed = penalty || leg.walk !== system.movement.walk;
   const run = !leg.canRun ? walk : (changed ? Math.ceil(walk * 1.5) : system.movement.run);
   const jump = Math.max(0, system.movement.jump - (effects?.jumpJetsLost ?? 0));
-  return { walk, run, jump, penalty, legDamage: leg.walk !== system.movement.walk };
+  return {
+    walk, run, jump, penalty,
+    legDamage: leg.walk !== system.movement.walk,
+    reduced: walk !== system.movement.walk || run !== system.movement.run,
+    jumpReduced: jump !== system.movement.jump
+  };
 }

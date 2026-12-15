@@ -54,6 +54,17 @@ The system bundles weapon statistics only (generated from MegaMek's weapon defin
    cleared. Heat effects on movement and to-hit apply automatically next turn. You can turn off the automatic
    End Phase in the system settings.
 
+## 0.7.0-alpha.0 — Record-sheet layout
+
+- The 'Mech sheet is laid out like a Classic BattleTech record sheet (an original design, not the printed art):
+  'Mech data and weapons inventory with Fire buttons, an armour diagram and rear-torso panel with one circle per
+  point, an internal structure diagram, the critical hit table in record-sheet order (1-3 / 4-6 halves, multi-slot
+  items bracketed), MechWarrior hit boxes with consciousness numbers, and a 0-30 heat scale with its effects.
+- Click a circle to mark damage (or a marked one to repair), a heat row to set the heat level, a hit box to set
+  pilot hits, and a critical slot to mark it destroyed.
+- Movement and turn controls moved to a **Turn** tab; numeric editing, maximum armour and item management to
+  **Configure**.
+
 ## 0.6.1-alpha.0 — 'Mech art
 
 - Every 'Mech gets MegaMek's top-down sprite as its portrait and token, matched the way MegaMek does it (exact
