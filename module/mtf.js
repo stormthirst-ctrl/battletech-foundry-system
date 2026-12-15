@@ -463,6 +463,7 @@ export function mtfToActorData(text) {
       slots
     },
     items,
+    unit: { chassis: unit.chassis, clanName: unit.clanName, model: unit.model, tonnage: unit.mass },
     report: {
       ...report,
       unsupported: [...new Set(report.unsupported)],

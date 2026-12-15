@@ -14,11 +14,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compilePack } from "@foundryvtt/foundryvtt-cli";
 import { mtfToActorData } from "../module/mtf.js";
+import { spritePath } from "../module/sprites.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE = path.join(ROOT, "data", "megamek", "meks");
 const PACK = path.join(ROOT, "packs", "battlemechs");
 const SYSTEM = JSON.parse(fs.readFileSync(path.join(ROOT, "system.json"), "utf8"));
+const SPRITES = JSON.parse(fs.readFileSync(path.join(ROOT, "assets", "mechs", "mekset.json"), "utf8"));
 const STAMP = Date.UTC(2026, 11, 15);
 const STATS = {
   coreVersion: SYSTEM.compatibility.verified,
@@ -100,6 +102,7 @@ for (const file of walk(SOURCE)) {
     continue;
   }
   const actorId = id(`actor:${relative}`);
+  const img = spritePath(SPRITES, data.unit);
   const items = data.items.map((item, index) => {
     const itemId = id(`item:${relative}:${index}`);
     return {
@@ -122,14 +125,21 @@ for (const file of walk(SOURCE)) {
     _key: `!actors!${actorId}`,
     name: data.name,
     type: "mech",
-    img: "icons/svg/mystery-man.svg",
+    img,
     system: systemData(data),
     items,
     effects: [],
     folder: folderFor(path.dirname(relative)),
     sort: 0,
     ownership: { default: 0 },
-    prototypeToken: { name: data.name, actorLink: false, disposition: 0 },
+    prototypeToken: {
+      name: data.name,
+      actorLink: false,
+      disposition: 0,
+      width: 1,
+      height: 1,
+      texture: { src: img, fit: "contain", scaleX: 1, scaleY: 1 }
+    },
     flags: { [SYSTEM.id]: { source: `MegaMek mm-data: ${relative}` } },
     _stats: STATS
   });

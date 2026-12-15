@@ -19,7 +19,8 @@ The system ships a **BattleMechs (MegaMek)** compendium (in the *BattleTech* com
 ready-made biped 'Mechs, sorted into folders by source book (TRO 3039, TRO 3050 Upgrade, and so on). Players can
 browse it and drag 'Mechs onto the canvas or into the Actors sidebar if their role may create actors. It is built
 from MegaMek's unit files; see `data/megamek/README.md` for the licence (CC BY-NC-SA 4.0) and how to rebuild it.
-Quads, tripods, LAMs, QuadVees and super-heavy 'Mechs are not included yet.
+Quads, tripods, LAMs, QuadVees and super-heavy 'Mechs are not included yet. Each 'Mech uses MegaMek's top-down
+sprite as its token (see `assets/mechs/README.md`); tint tokens to show which side they are on.
 
 ### Importing your own files
 
@@ -52,6 +53,14 @@ The system bundles weapon statistics only (generated from MegaMek's weapon defin
    ammunition explosions (the bin doing most damage) and pilot recovery. Movement and fired weapons are then
    cleared. Heat effects on movement and to-hit apply automatically next turn. You can turn off the automatic
    End Phase in the system settings.
+
+## 0.6.1-alpha.0 — 'Mech art
+
+- Every 'Mech gets MegaMek's top-down sprite as its portrait and token, matched the way MegaMek does it (exact
+  variant, then chassis, then a weight-class default). 4,075 of the 4,104 compendium 'Mechs have their own art.
+- Imported `.mtf` files get sprites too; re-importing keeps any art you chose yourself.
+- Sprites are greyscale: set a token's **Tint Color** to colour each side. They face up (north), matching facing 0.
+- `tools/build-mech-sprites.py` regenerates `assets/mechs/` from MegaMek's images.
 
 ## 0.6.0-alpha.0 — BattleMechs compendium
 

@@ -1,5 +1,23 @@
 // Foundry side of MegaMek .mtf import: dialog, Actor creation and re-import.
 import { mtfToActorData } from "./mtf.js";
+import { SPRITE_PATH, spritePath } from "./sprites.js";
+
+let spriteIndex = null;
+async function sprites() {
+  if (spriteIndex) return spriteIndex;
+  try {
+    const response = await fetch(`${SPRITE_PATH}/mekset.json`);
+    spriteIndex = response.ok ? await response.json() : {};
+  } catch (error) {
+    console.warn("BMFS | Could not load the 'Mech sprite index", error);
+    spriteIndex = {};
+  }
+  return spriteIndex;
+}
+
+function tokenData(name, img) {
+  return { name, width: 1, height: 1, texture: { src: img, fit: "contain" } };
+}
 
 const escape = value => foundry.utils.escapeHTML(String(value ?? ""));
 
@@ -31,9 +49,12 @@ function reportLines(name, report) {
 /** Create a new 'Mech Actor from .mtf text. */
 export async function createMechFromMtf(text, { folder = null } = {}) {
   const data = mtfToActorData(text);
+  const img = spritePath(await sprites(), data.unit);
   const actor = await Actor.create({
     name: data.name,
     type: "mech",
+    img,
+    prototypeToken: tokenData(data.name, img),
     folder,
     system: systemFromImport(data),
     items: data.items
@@ -47,6 +68,12 @@ export async function reimportMech(actor, text) {
   const equipment = actor.items.filter(item => ["weapon", "ammo", "equipment"].includes(item.type)).map(item => item.id);
   if (equipment.length) await actor.deleteEmbeddedDocuments("Item", equipment);
   const system = systemFromImport(data);
+  // Give the 'Mech its sprite unless someone has chosen their own art.
+  const defaultArt = !actor.img || actor.img === CONST.DEFAULT_TOKEN || actor.img.startsWith(SPRITE_PATH);
+  if (defaultArt) {
+    const img = spritePath(await sprites(), data.unit);
+    await actor.update({ img, prototypeToken: tokenData(actor.prototypeToken?.name ?? actor.name, img) });
+  }
   system.movement = { ...system.movement, mode: "stand", hexesMoved: 0, mpSpent: 0, attackerModifier: 0, targetModifier: 0, heatGenerated: 0 };
   await actor.update({ system });
   await actor.createEmbeddedDocuments("Item", data.items);
