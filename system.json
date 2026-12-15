@@ -2,7 +2,7 @@
   "id": "battletech-foundry-system",
   "title": "BattleMech Foundry System",
   "description": "Classic BattleTech for Foundry VTT 14: MegaMek .mtf import, terrain movement, weapon attacks with automatic modifiers, hit locations, cluster hits, damage transfer, critical slots with ammunition explosions and CASE, pilot damage and the heat scale. Fork of BattleMech Foundry System 0.3.3-alpha.0.",
-  "version": "0.5.0-alpha.0",
+  "version": "0.6.0-alpha.0",
   "compatibility": {
     "minimum": "14.364",
     "verified": "14.371"
@@ -43,8 +43,33 @@
     "distance": 1,
     "units": "hex"
   },
-  "packs": [],
+  "packs": [
+    {
+      "name": "battlemechs",
+      "label": "BattleMechs (MegaMek)",
+      "path": "packs/battlemechs",
+      "type": "Actor",
+      "system": "battletech-foundry-system",
+      "ownership": {
+        "PLAYER": "OBSERVER",
+        "TRUSTED": "OBSERVER",
+        "ASSISTANT": "OWNER"
+      },
+      "flags": {}
+    }
+  ],
   "url": "https://github.com/stormthirst-ctrl/battletech-foundry-system",
   "manifest": "https://raw.githubusercontent.com/stormthirst-ctrl/battletech-foundry-system/main/system.json",
-  "download": "https://github.com/stormthirst-ctrl/battletech-foundry-system/archive/refs/heads/main.zip"
+  "download": "https://github.com/stormthirst-ctrl/battletech-foundry-system/archive/refs/heads/main.zip",
+  "packFolders": [
+    {
+      "name": "BattleTech",
+      "sorting": "a",
+      "color": "#3a3a3a",
+      "packs": [
+        "battlemechs"
+      ],
+      "folders": []
+    }
+  ]
 }

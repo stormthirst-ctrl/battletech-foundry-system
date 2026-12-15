@@ -4,7 +4,8 @@ A fork of [Indocus-420/battlemechbots](https://github.com/Indocus-420/battlemech
 the Classic BattleTech combat sequence on top of its movement and terrain work.
 
 > **Licence:** the upstream repository has no licence file, so its code is "all rights reserved" by default.
-> This fork is for personal use until the original author grants a licence.
+> This fork is for personal use until the original author grants a licence. The MegaMek unit data and the
+> compendium built from it are CC BY-NC-SA 4.0 (see `data/megamek/README.md`).
 
 ## Install
 
@@ -13,6 +14,15 @@ Copy the `battletech-foundry-system` folder to `Data/systems/battletech-foundry-
 New scenes default to a hex-column grid, like BattleTech map sheets.
 
 ## Getting 'Mechs in
+
+The system ships a **BattleMechs (MegaMek)** compendium (in the *BattleTech* compendium folder) with 4,104
+ready-made biped 'Mechs, sorted into folders by source book (TRO 3039, TRO 3050 Upgrade, and so on). Players can
+browse it and drag 'Mechs onto the canvas or into the Actors sidebar if their role may create actors. It is built
+from MegaMek's unit files; see `data/megamek/README.md` for the licence (CC BY-NC-SA 4.0) and how to rebuild it.
+Quads, tripods, LAMs, QuadVees and super-heavy 'Mechs are not included yet.
+
+### Importing your own files
+
 
 Press **Import 'Mech (.mtf)** at the top of the Actors sidebar and choose one or more MegaMek `.mtf` files (they
 ship with MegaMek in `data/mekfiles/meks/`), or paste one file's text. Each becomes a BattleMech with its armour,
@@ -42,6 +52,13 @@ The system bundles weapon statistics only (generated from MegaMek's weapon defin
    ammunition explosions (the bin doing most damage) and pilot recovery. Movement and fired weapons are then
    cleared. Heat effects on movement and to-hit apply automatically next turn. You can turn off the automatic
    End Phase in the system settings.
+
+## 0.6.0-alpha.0 — BattleMechs compendium
+
+- New **BattleMechs (MegaMek)** compendium: 4,104 biped 'Mechs from MegaMek's data, in 213 source-book folders,
+  visible to players.
+- MegaMek's unit files are included under `data/megamek/` with their CC BY-NC-SA 4.0 licence.
+- `npm run build:packs` (`tools/build-mech-pack.mjs`) regenerates the compendium with stable IDs.
 
 ## 0.5.0-alpha.0 — Phase 4: MTF import and critical slots
 
