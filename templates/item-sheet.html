@@ -33,6 +33,9 @@
       <label>Shots per Attack (0 = energy) <input name="system.ammoPerShot" type="number" min="0" value="{{system.ammoPerShot}}"></label>
       <label>Minimum Range <input name="system.minRange" type="number" min="0" value="{{system.minRange}}"></label>
       <label class="bmfs-checkbox"><input name="system.firedThisTurn" type="checkbox" {{#if system.firedThisTurn}}checked{{/if}}> Fired this turn</label>
+      <label>To-Hit Modifier (pulse −2) <input name="system.toHitModifier" type="number" value="{{system.toHitModifier}}"></label>
+      <label>Explosion Damage if Hit (Gauss) <input name="system.explosion" type="number" min="0" value="{{system.explosion}}"></label>
+      <label class="bmfs-checkbox"><input name="system.streak" type="checkbox" {{#if system.streak}}checked{{/if}}> Streak (all hit, no fire without lock)</label>
       <label>Short <input name="system.range.short" type="number" min="0" value="{{system.range.short}}"></label>
       <label>Medium <input name="system.range.medium" type="number" min="0" value="{{system.range.medium}}"></label>
       <label>Long <input name="system.range.long" type="number" min="0" value="{{system.range.long}}"></label>

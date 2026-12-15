@@ -57,3 +57,19 @@
 .bmfs-chat-card .bmfs-destroyed { color: #8a1c1c; }
 .bmfs-chat-card .hint { opacity: 0.75; font-size: 0.9em; }
 .bmfs-chat-card .bmfs-apply-damage { margin-top: 4px; }
+
+.bmfs .bmfs-header-actions { display: flex; gap: 8px; align-items: center; margin: 4px 0 6px; }
+.bmfs .bmfs-header-actions button { width: auto; flex: 0 0 auto; }
+.bmfs .bmfs-damage-notes ul { margin: 0; padding-left: 18px; color: #b3261e; }
+.bmfs .bmfs-item-destroyed td { text-decoration: line-through; opacity: 0.5; }
+.bmfs .bmfs-slot-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.bmfs .bmfs-slot-location h3 { margin: 0 0 2px; font-size: 0.95em; }
+.bmfs .bmfs-slot-location ol { margin: 0; padding-left: 22px; font-size: 0.85em; }
+.bmfs .bmfs-slot button { all: unset; cursor: pointer; display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bmfs .bmfs-slot button:hover { text-decoration: underline; }
+.bmfs .bmfs-slot.unhittable { opacity: 0.55; font-style: italic; }
+.bmfs .bmfs-slot.destroyed button { color: #b3261e; text-decoration: line-through; }
+.bmfs .bmfs-slot-name { opacity: 0.4; }
+.bmfs-import-dialog label { display: flex; flex-direction: column; gap: 3px; font-weight: 600; margin-bottom: 8px; }
+.bmfs-import-dialog .hint { opacity: 0.8; font-style: italic; }
+.directory .bmfs-import-mtf { flex: 1 1 100%; margin-top: 4px; }

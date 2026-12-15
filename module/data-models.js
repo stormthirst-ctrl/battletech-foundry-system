@@ -1,4 +1,5 @@
 const {
+  ArrayField,
   BooleanField,
   NumberField,
   SchemaField,
@@ -18,6 +19,17 @@ function location(initial) {
     initial,
     choices: LOCATION_KEYS
   });
+}
+
+function slotList() {
+  return new ArrayField(new SchemaField({
+    name: text(),
+    kind: text("empty"),
+    mount: text(),
+    hittable: flag(false),
+    destroyed: flag(false),
+    dissipation: integer(0, { min: 0 })
+  }));
 }
 
 function coerceLocation(source, fallback) {
@@ -97,7 +109,7 @@ function clampLegacyCurrentValues(source) {
 export class MechDataModel extends foundry.abstract.TypeDataModel {
   static defineSchema() {
     return {
-      schemaVersion: integer(4, { min: 1 }),
+      schemaVersion: integer(5, { min: 1 }),
       pilot: new SchemaField({
         name: text(),
         gunnery: integer(4, { min: 0 }),
@@ -110,7 +122,13 @@ export class MechDataModel extends foundry.abstract.TypeDataModel {
         variant: text("TST-0"),
         tonnage: integer(50, { min: 20, max: 100 }),
         bv: integer(0, { min: 0 }),
-        role: text("Test Unit")
+        role: text("Test Unit"),
+        techBase: text("Inner Sphere"),
+        engine: text(),
+        gyro: text("Standard Gyro"),
+        cockpit: text("Standard Cockpit"),
+        structureType: text(),
+        armorType: text()
       }),
       movement: new SchemaField({
         walk: integer(5, { min: 0 }),
@@ -147,6 +165,8 @@ export class MechDataModel extends foundry.abstract.TypeDataModel {
         // Heat level carried from the last Heat Phase (drives the heat scale).
         current: integer(0, { min: 0 }),
         sinks: integer(10, { min: 0 }),
+        sinkCount: integer(10, { min: 0 }),
+        doubleSinks: flag(false),
         // Generated this turn, applied in the Heat Phase.
         weapons: integer(0, { min: 0 }),
         // External heat or cooling this turn (e.g. -2 standing in water).
@@ -176,6 +196,8 @@ export class MechDataModel extends foundry.abstract.TypeDataModel {
       }),
       // Critical hits taken per location (slot resolution comes with MTF import).
       crits: new SchemaField(Object.fromEntries(LOCATION_KEYS.map(key => [key, integer(0, { min: 0 })]))),
+      // Critical slot table (filled by MTF import; empty for hand-built 'Mechs).
+      slots: new SchemaField(Object.fromEntries(LOCATION_KEYS.map(key => [key, slotList()]))),
       status: new SchemaField({
         prone: flag(false),
         destroyed: flag(false)
@@ -226,6 +248,11 @@ export class MechDataModel extends foundry.abstract.TypeDataModel {
       source.schemaVersion = 4;
     }
 
+    if ((source.schemaVersion ?? 0) < 5) {
+      // 0.5: slot table and construction fields; defaults fill them in.
+      source.schemaVersion = 5;
+    }
+
     return super.migrateData(source);
   }
 
@@ -269,6 +296,11 @@ export class WeaponDataModel extends foundry.abstract.TypeDataModel {
         damagePerMissile: integer(1, { min: 0 }),
         groupSize: integer(5, { min: 1 })
       }),
+      streak: flag(false),
+      toHitModifier: integer(0),
+      // Damage done to its own location if a critical hit destroys it (Gauss).
+      explosion: integer(0, { min: 0 }),
+      mountId: text(),
       firedThisTurn: flag(false),
       range: new SchemaField({
         short: integer(3, { min: 0 }),
@@ -299,6 +331,7 @@ export class EquipmentDataModel extends foundry.abstract.TypeDataModel {
     return {
       location: location("centerTorso"),
       slots: integer(1, { min: 0 }),
+      mountId: text(),
       notes: text()
     };
   }
@@ -317,6 +350,7 @@ export class AmmoDataModel extends foundry.abstract.TypeDataModel {
       shots: integer(20, { min: 0 }),
       maxShots: integer(20, { min: 0 }),
       damagePerShot: integer(5, { min: 0 }),
+      mountId: text(),
       notes: text()
     };
   }

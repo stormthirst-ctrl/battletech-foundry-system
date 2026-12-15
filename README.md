@@ -12,6 +12,17 @@ Copy the `battletech-foundry-system` folder to `Data/systems/battletech-foundry-
 `system.json` is directly inside it), restart Foundry, and create a world with **BattleMech Foundry System**.
 New scenes default to a hex-column grid, like BattleTech map sheets.
 
+## Getting 'Mechs in
+
+Press **Import 'Mech (.mtf)** at the top of the Actors sidebar and choose one or more MegaMek `.mtf` files (they
+ship with MegaMek in `data/mekfiles/meks/`), or paste one file's text. Each becomes a BattleMech with its armour,
+internal structure, movement, heat sinks, weapons, ammunition, equipment and full critical slot table. A 'Mech
+sheet's **Import .mtf** button rebuilds that 'Mech from a file, keeping its pilot. A whispered chat card lists
+anything that imported with simplified rules or no automatic effect.
+
+The system bundles weapon statistics only (generated from MegaMek's weapon definitions by
+`tools/generate-weapon-data.py`). It does not bundle any unit files.
+
 ## Playing a turn
 
 1. **Movement:** choose Walking, Running or Jumping on the 'Mech sheet, then drag the token. Terrain Regions,
@@ -32,6 +43,27 @@ New scenes default to a hex-column grid, like BattleTech map sheets.
    cleared. Heat effects on movement and to-hit apply automatically next turn. You can turn off the automatic
    End Phase in the system settings.
 
+## 0.5.0-alpha.0 — Phase 4: MTF import and critical slots
+
+- MegaMek `.mtf` import for biped 'Mechs (Inner Sphere, Clan, OmniMechs), from the Actors sidebar or a 'Mech sheet.
+  Checked against 748 of MegaMek's 3039 and 3050 units.
+- 114 weapons with statistics taken from MegaMek, including pulse laser −2, Streak and heavy laser modifiers,
+  ammunition per ton, and Gauss explosions. Rocket launchers, ATMs, MMLs, HAGs, plasma weapons, AMS, Narc, TAG and
+  Arrow IV import with simplified rules and a note saying what to do by hand.
+- Critical hits now roll the slot (upper/lower half, re-rolling empty, armour, structure and destroyed slots) and
+  apply the result:
+  - Weapons and equipment are destroyed. Ammunition explodes for its remaining shots. Gauss rifles explode.
+  - CASE keeps an explosion in its location. Every explosion gives the MechWarrior 2 hits.
+  - Engine: +5 heat per hit; 3 hits destroy the 'Mech. Losing an XL engine's side torso counts too.
+  - Gyro hits; a destroyed gyro makes the 'Mech fall. Sensors: +2 to-hit, and no attacks after 2 hits.
+  - Cockpit kills the MechWarrior. Life support: pilot damage at heat 15+.
+  - Arm actuators add to-hit for that arm's weapons. Hips and leg actuators cost MP; a destroyed leg leaves 1 MP.
+  - Heat sinks lose dissipation; jump jets lose Jumping MP.
+- The 'Mech sheet shows the slot table (click a slot to mark it destroyed or repaired) and a summary of critical
+  damage. Destroyed weapons cannot fire.
+- Streak launchers hit with every missile, or don't fire at all (no heat or ammo) when they miss.
+- Clan names are used for Clan 'Mechs, e.g. "Timber Wolf (Mad Cat) Prime".
+
 ## 0.4.0-alpha.0 — Phase 3: combat
 
 - New pure rules module `module/combat.js`, unit-tested and checked against MegaMek: hit location table (front,
@@ -50,10 +82,9 @@ New scenes default to a hex-column grid, like BattleTech map sheets.
 
 ### Not yet implemented
 
-- Critical slots: criticals are counted per location; you still choose which slot was hit from the record sheet.
-  This comes with MegaMek `.mtf` import.
+- Quads, tripods and LAMs (import refuses them for now).
 - Physical attacks, Piloting Skill Rolls and falling, firing arcs and torso twist, line of sight by elevation,
-  CASE, Ultra/rotary autocannons and LB-X, Streaks, Artemis, targeting computers.
+  Ultra/rotary autocannon rate of fire, LB-X cluster ammunition, Artemis, targeting computers, MASC and TSM.
 
 ---
 

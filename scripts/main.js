@@ -16,7 +16,10 @@ import {
   targetMovementModifier
 } from "../module/movement.js";
 import * as combatRules from "../module/combat.js";
+import { registerImportHooks, showImportDialog } from "../module/foundry-import.js";
+import { SLOT_KIND_LABELS } from "../module/criticals.js";
 import {
+  criticalEffects,
   effectiveMovementRatings,
   endTurn,
   fireWeapon,
@@ -26,7 +29,7 @@ import {
 } from "../module/foundry-combat.js";
 
 const SYSTEM_ID = "battletech-foundry-system";
-const SYSTEM_VERSION = "0.4.0-alpha.0";
+const SYSTEM_VERSION = "0.5.0-alpha.0";
 const TARGET_FOUNDRY = "14.364";
 const pendingTokenMovementPlans = new Map();
 const terrainInputFields = [
@@ -64,7 +67,9 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       editItem: BMFSMechSheet.onEditItem,
       deleteItem: BMFSMechSheet.onDeleteItem,
       fireWeapon: BMFSMechSheet.onFireWeapon,
-      endTurn: BMFSMechSheet.onEndTurn
+      endTurn: BMFSMechSheet.onEndTurn,
+      importMtf: BMFSMechSheet.onImportMtf,
+      toggleSlot: BMFSMechSheet.onToggleSlot
     }
   };
 
@@ -86,7 +91,8 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       movementHeat: movement.heatGenerated,
       weaponHeat: system.heat.weapons,
       otherHeat: system.heat.other,
-      sinks: system.heat.sinks
+      sinks: Math.max(0, system.heat.sinks - criticalEffects(system).dissipationLost),
+      otherHeat: system.heat.other + criticalEffects(system).engineHeat
     });
     const locations = Object.entries(combatRules.LOCATIONS).map(([key, info]) => ({
       key,
@@ -98,12 +104,41 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       destroyed: combatRules.isLocationDestroyed(system, key)
     }));
     const locationLabel = key => combatRules.locationLabel(key);
+    const effects = criticalEffects(system);
+    const slotLocations = Object.entries(combatRules.LOCATIONS)
+      .filter(([key]) => system.slots?.[key]?.length)
+      .map(([key, info]) => ({
+        key,
+        label: info.label,
+        slots: system.slots[key].map((slot, index) => ({
+          ...slot,
+          index,
+          number: index + 1,
+          kindLabel: SLOT_KIND_LABELS[slot.kind] ?? slot.kind,
+          isEmpty: slot.kind === "empty"
+        }))
+      }));
+    const damageNotes = [];
+    if (effects.engineHits) damageNotes.push(`Engine hits ${effects.engineHits} (+${effects.engineHeat} heat/turn)`);
+    if (effects.gyroHits) damageNotes.push(`Gyro hits ${effects.gyroHits}${effects.gyroDestroyed ? " (destroyed)" : ""}`);
+    if (effects.sensorHits) damageNotes.push(`Sensor hits ${effects.sensorHits}${effects.cannotFire ? " (cannot fire)" : " (+2 to-hit)"}`);
+    if (effects.lifeSupportHits) damageNotes.push("Life support damaged");
+    if (effects.cockpitHit) damageNotes.push("Cockpit destroyed");
+    if (effects.dissipationLost) damageNotes.push(`Heat sinks −${effects.dissipationLost} dissipation`);
+    if (effects.jumpJetsLost) damageNotes.push(`Jump jets lost ${effects.jumpJetsLost}`);
+    for (const [arm, info] of Object.entries(effects.arms)) {
+      if (info.toHit) damageNotes.push(`${locationLabel(arm)} weapons +${info.toHit} to-hit`);
+    }
+    if (ratings.legDamage) damageNotes.push(`Leg damage: Walking ${ratings.walk + ratings.penalty} MP before heat`);
     return {
       ...context,
       actor: this.actor,
       system,
       locations,
       ratings,
+      slotLocations,
+      damageNotes,
+      effectiveSinks: Math.max(0, system.heat.sinks - effects.dissipationLost),
       heatInfo: {
         thisTurn: heatThisTurn,
         projected: projected.heat,
@@ -119,13 +154,15 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         name: item.name,
         system: item.system,
         locationLabel: locationLabel(item.system.location),
-        blocked: weaponBlockedReason(this.actor, item)
+        blocked: weaponBlockedReason(this.actor, item),
+        destroyed: Boolean(item.system.mountId && effects.destroyedMounts.has(item.system.mountId))
       })),
       equipment: this.actor.items.filter(item => item.type === "equipment").map(item => ({
         id: item.id, name: item.name, system: item.system, locationLabel: locationLabel(item.system.location)
       })),
       ammo: this.actor.items.filter(item => item.type === "ammo").map(item => ({
-        id: item.id, name: item.name, system: item.system, locationLabel: locationLabel(item.system.location)
+        id: item.id, name: item.name, system: item.system, locationLabel: locationLabel(item.system.location),
+        destroyed: Boolean(item.system.mountId && effects.destroyedMounts.has(item.system.mountId))
       })),
       movementModes: MOVEMENT_MODES,
       availableMovement,
@@ -170,6 +207,9 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const mpSpent = fieldValue("system.movement.mpSpent", movement.mpSpent);
     const ratings = effectiveMovementRatings({
       heat: actor.system.heat,
+      slots: actor.system.slots,
+      structure: actor.system.structure,
+      mech: actor.system.mech,
       movement: {
         walk: Number(fieldValue("system.movement.walk", movement.walk)),
         run: Number(fieldValue("system.movement.run", movement.run)),
@@ -257,6 +297,28 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static async onEndTurn(event, target) {
     event.preventDefault();
     await endTurn(this.actor);
+  }
+
+  static async onImportMtf(event, target) {
+    event.preventDefault();
+    await showImportDialog(this.actor);
+  }
+
+  // Mark a slot (or the whole item it belongs to) destroyed or repaired.
+  static async onToggleSlot(event, target) {
+    event.preventDefault();
+    const { location, index } = target.dataset;
+    const slots = this.actor.system.toObject().slots;
+    const slot = slots?.[location]?.[Number(index)];
+    if (!slot || slot.kind === "empty") return;
+    const destroyed = !slot.destroyed;
+    const wholeItem = slot.mount && ["weapon", "unknownWeapon", "equipment", "heatSink", "jumpJet", "case"].includes(slot.kind);
+    for (const list of Object.values(slots)) {
+      for (const other of list) {
+        if (other === slot || (wholeItem && other.mount === slot.mount)) other.destroyed = destroyed;
+      }
+    }
+    await this.actor.update({ "system.slots": slots });
   }
 
   static async onResetMovement(event, target) {
@@ -519,6 +581,7 @@ Hooks.once("init", () => {
     default: true
   });
   registerChatHooks();
+  registerImportHooks();
 
   CONFIG.Actor.dataModels.mech = MechDataModel;
   CONFIG.Item.dataModels.weapon = WeaponDataModel;
@@ -563,6 +626,7 @@ Hooks.once("ready", () => {
     rules: combatRules,
     fireWeapon,
     endTurn,
+    importMtf: showImportDialog,
     async endTurnAll() {
       const actors = new Set((canvas?.tokens?.placeables ?? [])
         .map(token => token.actor)

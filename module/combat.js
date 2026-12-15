@@ -234,6 +234,9 @@ export function calculateToHit({
   interveningWoods = 0,
   partialCover = false,
   secondaryTarget = 0,
+  weaponModifier = 0,
+  sensorDamage = 0,
+  actuatorDamage = 0,
   other = 0
 }) {
   const modifiers = [{ label: "Gunnery skill", value: int(gunnery) }];
@@ -254,6 +257,9 @@ export function calculateToHit({
   add("Intervening woods", int(interveningWoods));
   add("Partial cover", partialCover ? 1 : 0);
   add("Secondary target", int(secondaryTarget));
+  add("Weapon", int(weaponModifier));
+  add("Sensor damage", int(sensorDamage));
+  add("Arm actuator damage", int(actuatorDamage));
   add("Other", int(other));
 
   const target = modifiers.reduce((total, modifier) => total + modifier.value, 0);
@@ -342,7 +348,7 @@ function destroyLocation(state, location, log) {
  * @param {boolean} [hit.rear]         Hit came from the rear arc.
  * @param {boolean} [hit.internalOnly] Skip armour (ammunition explosions).
  */
-export function applyDamage(state, { location, damage, rear = false, internalOnly = false }) {
+export function applyDamage(state, { location, damage, rear = false, internalOnly = false, noTransfer = false }) {
   if (!(location in LOCATIONS)) throw new RangeError(`Unknown location: ${location}`);
   const next = cloneState(state);
   const log = {
@@ -390,6 +396,8 @@ export function applyDamage(state, { location, damage, rear = false, internalOnl
 
     log.steps.push(step);
     if (remaining > 0) {
+      // CASE vents an ammunition explosion instead of passing it inward.
+      if (noTransfer) break;
       step.transferred = remaining;
       current = info.transfer;
     }

@@ -24,6 +24,16 @@ import {
   resolveHeatPhase,
   worstAmmoBin
 } from "./combat.js";
+import {
+  deriveCriticalEffects,
+  destroyLocationSlots,
+  destroyMount,
+  hasCase,
+  legMovement,
+  lifeSupportPilotDamage,
+  rollCriticalSlot,
+  weaponToHitModifier
+} from "./criticals.js";
 
 export const SYSTEM_ID = "battletech-foundry-system";
 const escape = value => foundry.utils.escapeHTML(String(value ?? ""));
@@ -99,6 +109,12 @@ export function weaponBlockedReason(actor, weapon) {
   if (isLocationDestroyed(system, weapon.system.location)) {
     return `${weapon.name} is in a destroyed location (${locationLabel(weapon.system.location)}).`;
   }
+  const effects = criticalEffects(system);
+  if (weapon.system.mountId && effects.destroyedMounts.has(weapon.system.mountId)) {
+    return `${weapon.name} has been destroyed by a critical hit.`;
+  }
+  if (effects.cannotFire) return `${actor.name}'s sensors are destroyed: no weapon attacks.`;
+  if (system.pilot.hits >= 6) return `${actor.name}'s MechWarrior is dead.`;
   return null;
 }
 
@@ -108,7 +124,8 @@ function findAmmoBin(actor, weapon) {
   return actor.items.find(item => item.type === "ammo"
     && item.system.ammoType.trim().toLowerCase() === type
     && item.system.shots >= needed
-    && !isLocationDestroyed(actor.system, item.system.location)) ?? null;
+    && !isLocationDestroyed(actor.system, item.system.location)
+    && !(item.system.mountId && criticalEffects(actor.system).destroyedMounts.has(item.system.mountId))) ?? null;
 }
 
 function attackDialogContent({ actor, weapon, target, distance, range, direction, angle, facing, woods, base }) {
@@ -181,7 +198,10 @@ export async function fireWeapon(actor, weapon) {
     targetProne: targetSystem?.status.prone ?? false,
     targetImmobile: Boolean(targetSystem && (targetSystem.heat.shutdown || !targetSystem.pilot.conscious)),
     targetWoods: woods.targetWoods,
-    interveningWoods: woods.interveningWoods
+    interveningWoods: woods.interveningWoods,
+    weaponModifier: weapon.system.toHitModifier,
+    sensorDamage: criticalEffects(actor.system).sensorToHit,
+    actuatorDamage: weaponToHitModifier(weapon.system.location, criticalEffects(actor.system))
   };
   const base = calculateToHit({ ...toHitInput, targetWoods: 0, interveningWoods: 0 });
   if (!range.inRange) {
@@ -225,22 +245,29 @@ export async function fireWeapon(actor, weapon) {
     return ui.notifications.warn(`${weapon.name} cannot hit: ${toHit.reason} (needs ${toHit.target}).`);
   }
 
-  await weapon.update({ "system.firedThisTurn": true });
-  await actor.update({ "system.heat.weapons": actor.system.heat.weapons + weapon.system.heat });
-  if (ammoBin) {
-    await ammoBin.update({ "system.shots": ammoBin.system.shots - Math.max(1, weapon.system.ammoPerShot) });
-  }
-
   const rolls = [];
   const attackRoll = await roll2d6("Attack");
   rolls.push(attackRoll);
   const hit = attackRoll.total >= toHit.target;
 
+  // A Streak launcher that fails to lock on does not fire: no heat, no ammo.
+  const fired = hit || !weapon.system.streak;
+  await weapon.update({ "system.firedThisTurn": true });
+  if (fired) {
+    await actor.update({ "system.heat.weapons": actor.system.heat.weapons + weapon.system.heat });
+    if (ammoBin) {
+      await ammoBin.update({ "system.shots": ammoBin.system.shots - Math.max(1, weapon.system.ammoPerShot) });
+    }
+  }
+
   const hits = [];
   let clusterText = "";
   if (hit) {
     let groups = [weapon.system.damage];
-    if (weapon.system.cluster.size > 1) {
+    if (weapon.system.cluster.size > 1 && weapon.system.streak) {
+      groups = damageGroups(weapon.system.cluster.size, weapon.system.cluster.damagePerMissile, weapon.system.cluster.groupSize);
+      clusterText = `<p>Streak lock: all ${weapon.system.cluster.size} missiles hit.</p>`;
+    } else if (weapon.system.cluster.size > 1) {
       const clusterRoll = await roll2d6("Cluster");
       rolls.push(clusterRoll);
       const missiles = clusterHits(weapon.system.cluster.size, clusterRoll.total);
@@ -274,7 +301,9 @@ export async function fireWeapon(actor, weapon) {
     ${appliedHits.length && targetSystem
       ? `<button type="button" class="bmfs-apply-damage"><i class="fa-solid fa-burst"></i> Apply damage to ${escape(targetToken.name)}</button>`
       : ""}
-    <p class="hint">Heat +${weapon.system.heat}${ammoBin ? `; ${escape(ammoBin.name)} ${ammoBin.system.shots} shots left` : ""}.</p>
+    <p class="hint">${fired
+      ? `Heat +${weapon.system.heat}${ammoBin ? `; ${escape(ammoBin.name)} ${ammoBin.system.shots} shots left` : ""}.`
+      : "No lock: the Streak launcher does not fire (no heat or ammunition used)."}</p>
   </section>`;
 
   await ChatMessage.create({
@@ -319,22 +348,111 @@ async function pilotDamage(actor, hitsTaken, rolls, lines) {
   return result;
 }
 
+// Dice for critical slot rolls. rollCriticalSlot needs dice on demand, so a
+// pool of d6 results is rolled up front and refilled when it runs out.
+function d6Pool(rolls) {
+  let pool = [];
+  return () => {
+    if (!pool.length) {
+      const roll = new Roll("12d6").evaluateSync();
+      roll.bmfsLabel = "Critical slot";
+      rolls.push(roll);
+      pool = roll.dice[0].results.map(result => result.result);
+    }
+    return pool.shift();
+  };
+}
+
+const SLOT_EFFECT_TEXT = {
+  engine: "engine hit (+5 heat per turn; 3 hits destroy the 'Mech)",
+  gyro: "gyro hit (+3 to Piloting Skill Rolls; 2 hits and the 'Mech falls)",
+  sensors: "sensor hit (+2 to-hit; 2 hits and no weapon attacks)",
+  lifeSupport: "life support hit (pilot damage from heat 15+)",
+  cockpit: "cockpit destroyed",
+  shoulder: "shoulder destroyed (+4 to-hit for this arm's weapons)",
+  upperArm: "upper arm actuator destroyed (+1 to-hit for this arm's weapons)",
+  lowerArm: "lower arm actuator destroyed (+1 to-hit for this arm's weapons)",
+  hand: "hand actuator destroyed",
+  hip: "hip destroyed (Walking MP halved; +2 to Piloting Skill Rolls)",
+  upperLeg: "upper leg actuator destroyed (−1 Walking MP; +1 to Piloting Skill Rolls)",
+  lowerLeg: "lower leg actuator destroyed (−1 Walking MP; +1 to Piloting Skill Rolls)",
+  foot: "foot actuator destroyed (−1 Walking MP; +1 to Piloting Skill Rolls)",
+  heatSink: "heat sink destroyed",
+  jumpJet: "jump jet destroyed (−1 Jumping MP)",
+  case: "CASE hit (no effect)"
+};
+
 /**
- * Apply a list of hits to a 'Mech actor, roll criticals and pilot damage,
- * update the actor once and return chat-ready results.
+ * Apply a list of hits to a 'Mech actor: armour and structure, criticals on
+ * the slot table (or counted per location for hand-built 'Mechs), ammunition
+ * and Gauss explosions, CASE, pilot damage and destruction. Updates the actor
+ * once and returns chat-ready results.
  */
 export async function applyHitsToMech(actor, hits, { internalOnly = false } = {}) {
   let state = damageState(actor);
-  const crits = actor.system.toObject().crits ?? {};
+  const source = actor.system.toObject();
+  let slots = source.slots ?? {};
+  const crits = source.crits ?? {};
   const rolls = [];
   const lines = [];
-  let headHits = 0;
+  const itemUpdates = new Map();
+  const d6 = d6Pool(rolls);
+  let pilotHits = 0;
+  let pilotKilled = false;
 
-  for (const hit of hits) {
+  const itemByMount = mount => (mount ? actor.items.find(item => item.system.mountId === mount) : null);
+  const currentShots = item => itemUpdates.get(item.id)?.["system.shots"] ?? item.system.shots;
+  const queue = hits.map(hit => ({ internalOnly, ...hit }));
+
+  const explode = (location, damage, cause) => {
+    const vented = hasCase(slots[location]);
+    queue.push({ location, damage, internalOnly: true, noTransfer: vented, cause });
+    pilotHits += 2;
+    lines.push(`<li class="bmfs-destroyed"><strong>${escape(cause)}</strong>: ${damage} internal damage to `
+      + `${escape(locationLabel(location))}${vented ? " (CASE stops it spreading)" : ""}. MechWarrior takes 2 hits.</li>`);
+  };
+
+  const resolveSlotCritical = location => {
+    const list = slots[location] ?? [];
+    const pick = rollCriticalSlot(list, d6);
+    if (!pick) {
+      lines.push(`<li>No critical slots left to hit in ${escape(locationLabel(location))}.</li>`);
+      return;
+    }
+    const slot = list[pick.index];
+    const where = `${escape(locationLabel(location))} slot ${pick.index + 1}`;
+    if (slot.mount && ["weapon", "unknownWeapon", "equipment", "heatSink", "jumpJet", "case"].includes(slot.kind)) {
+      slots = destroyMount(slots, slot.mount);
+    } else {
+      slots = structuredClone(slots);
+      slots[location][pick.index].destroyed = true;
+    }
+    const item = itemByMount(slot.mount);
+
+    if (slot.kind === "ammo") {
+      const shots = item ? currentShots(item) : 0;
+      const damage = item ? shots * item.system.damagePerShot : 0;
+      lines.push(`<li>Critical hit, ${where}: <strong>${escape(slot.name)}</strong>${damage ? "" : " (empty, no explosion)"}.</li>`);
+      if (item) itemUpdates.set(item.id, { _id: item.id, "system.shots": 0 });
+      if (damage > 0) explode(location, damage, `${item.name} explodes`);
+      return;
+    }
+    if (["weapon", "unknownWeapon", "equipment"].includes(slot.kind)) {
+      lines.push(`<li>Critical hit, ${where}: <strong>${escape(item?.name ?? slot.name)} destroyed</strong>.</li>`);
+      if (item?.system.explosion) explode(location, item.system.explosion, `${item.name} explodes`);
+      return;
+    }
+    if (slot.kind === "cockpit") pilotKilled = true;
+    lines.push(`<li>Critical hit, ${where}: <strong>${escape(slot.name)}</strong> — ${escape(SLOT_EFFECT_TEXT[slot.kind] ?? "destroyed")}.</li>`);
+  };
+
+  let guard = 0;
+  while (queue.length && guard++ < 100) {
+    const hit = queue.shift();
     const wasDestroyed = isLocationDestroyed(state, hit.location);
-    const result = applyDamage(state, { ...hit, internalOnly });
+    const result = applyDamage(state, hit);
     state = { armor: result.armor, structure: result.structure };
-    headHits += result.headHits;
+    pilotHits += result.headHits;
 
     const path = result.steps.map(step => {
       if (step.note) return `${LOCATIONS[step.location].short} destroyed → transfer`;
@@ -343,8 +461,9 @@ export async function applyHitsToMech(actor, hits, { internalOnly = false } = {}
       if (step.structure) parts.push(`${step.structure} internal`);
       return `${LOCATIONS[step.location].short}: ${parts.join(", ") || "0"}`;
     }).join(" → ");
-    lines.push(`<li><strong>${hit.damage}</strong> to ${escape(locationLabel(hit.location))}: ${escape(path)}`
-      + `${result.overflow ? ` (${result.overflow} lost)` : ""}</li>`);
+    lines.push(`<li><strong>${hit.damage}</strong> to ${escape(locationLabel(hit.location))}`
+      + `${hit.cause ? ` (${escape(hit.cause)})` : ""}: ${escape(path)}${result.overflow ? ` (${result.overflow} lost)` : ""}</li>`);
+    if (result.destroyed.length) slots = destroyLocationSlots(slots, result.destroyed);
     for (const destroyed of result.destroyed) {
       lines.push(`<li class="bmfs-destroyed">${escape(locationLabel(destroyed))} destroyed.</li>`);
     }
@@ -359,36 +478,59 @@ export async function applyHitsToMech(actor, hits, { internalOnly = false } = {}
       rolls.push(roll);
       const crit = criticalDetermination(roll.total, location);
       const label = escape(locationLabel(location));
-      if (crit.blownOff) {
+      if (crit.blownOff || crit.headDestroyed) {
         const blown = blowOffLimb(state, location);
         state = { armor: blown.armor, structure: blown.structure };
-        lines.push(`<li class="bmfs-destroyed">Critical roll ${roll.total}: ${label} <strong>blown off</strong>.</li>`);
-      } else if (crit.headDestroyed) {
-        const blown = blowOffLimb(state, "head");
-        state = { armor: blown.armor, structure: blown.structure };
-        lines.push(`<li class="bmfs-destroyed">Critical roll ${roll.total}: <strong>head destroyed</strong>.</li>`);
+        slots = destroyLocationSlots(slots, blown.destroyed);
+        lines.push(`<li class="bmfs-destroyed">Critical roll ${roll.total}: ${crit.headDestroyed
+          ? "<strong>head destroyed</strong>" : `${label} <strong>blown off</strong>`}.</li>`);
       } else if (crit.crits) {
         crits[location] = (crits[location] ?? 0) + crit.crits;
-        lines.push(`<li>Critical roll ${roll.total}: <strong>${crit.crits} critical hit(s)</strong> in ${label}. Resolve the slot(s) on the record sheet.</li>`);
+        lines.push(`<li>Critical roll ${roll.total}: <strong>${crit.crits} critical hit(s)</strong> in ${label}.</li>`);
+        if (slots[location]?.length) {
+          for (let i = 0; i < crit.crits; i += 1) resolveSlotCritical(location);
+        } else {
+          lines.push(`<li class="hint">No slot table for this 'Mech: choose the slot(s) on the record sheet, or import it from an .mtf file.</li>`);
+        }
       } else {
         lines.push(`<li>Critical roll ${roll.total}: no critical hit in ${label}.</li>`);
       }
     }
   }
 
+  const before = deriveCriticalEffects(source.slots ?? {}, { gyro: actor.system.mech?.gyro, structure: source.structure });
+  const effects = deriveCriticalEffects(slots, { gyro: actor.system.mech?.gyro, structure: state.structure });
   const update = {
     "system.armor": state.armor,
     "system.structure": state.structure,
-    "system.crits": crits
+    "system.crits": crits,
+    "system.slots": slots
   };
-  if (headHits) Object.assign(update, await pilotDamage(actor, headHits, rolls, lines));
-  const destroyed = isLocationDestroyed(state, "head") || isLocationDestroyed(state, "centerTorso");
+  if (pilotKilled) {
+    update["system.pilot.hits"] = 6;
+    update["system.pilot.conscious"] = false;
+    lines.push(`<li class="bmfs-destroyed"><strong>MechWarrior killed</strong> by the cockpit hit.</li>`);
+  } else if (pilotHits) {
+    Object.assign(update, await pilotDamage(actor, pilotHits, rolls, lines));
+  }
+  if (effects.gyroDestroyed && !before.gyroDestroyed) {
+    update["system.status.prone"] = true;
+    lines.push(`<li class="bmfs-destroyed"><strong>Gyro destroyed</strong>: the 'Mech falls and cannot stand.</li>`);
+  }
+  const destroyed = isLocationDestroyed(state, "head") || isLocationDestroyed(state, "centerTorso") || effects.engineDestroyed;
   if (destroyed && !actor.system.status.destroyed) {
     update["system.status.destroyed"] = true;
-    lines.push(`<li class="bmfs-destroyed"><strong>${escape(actor.name)} is destroyed.</strong></li>`);
+    lines.push(`<li class="bmfs-destroyed"><strong>${escape(actor.name)} is destroyed${effects.engineDestroyed
+      && !isLocationDestroyed(state, "centerTorso") ? " (engine destroyed)" : ""}.</strong></li>`);
   }
   await actor.update(update);
+  if (itemUpdates.size) await actor.updateEmbeddedDocuments("Item", [...itemUpdates.values()]);
   return { rolls, lines };
+}
+
+// Critical-hit effects for the 'Mech as it stands now.
+export function criticalEffects(system) {
+  return deriveCriticalEffects(system.slots ?? {}, { gyro: system.mech?.gyro, structure: system.structure });
 }
 
 async function onApplyDamageClick(message, button) {
@@ -462,15 +604,18 @@ export async function endTurn(actor) {
   const lines = [];
   const update = {};
 
+  const effects = criticalEffects(system);
   const phase = resolveHeatPhase({
     current: system.heat.current,
     movementHeat: system.movement.heatGenerated,
     weaponHeat: system.heat.weapons,
-    otherHeat: system.heat.other,
-    sinks: system.heat.sinks,
+    otherHeat: system.heat.other + effects.engineHeat,
+    sinks: Math.max(0, system.heat.sinks - effects.dissipationLost),
     shutdown: system.heat.shutdown
   });
   lines.push(`<li>Heat ${phase.previous} + ${phase.generated} generated − ${phase.dissipation} dissipated = <strong>${phase.heat}</strong>.</li>`);
+  if (effects.engineHeat) lines.push(`<li>Engine damage adds ${effects.engineHeat} heat.</li>`);
+  if (effects.dissipationLost) lines.push(`<li>Destroyed heat sinks: −${effects.dissipationLost} dissipation.</li>`);
   if (phase.movementPenalty) lines.push(`<li>Movement −${phase.movementPenalty} MP next turn; to-hit +${phase.firingModifier}.</li>`);
   else if (phase.firingModifier) lines.push(`<li>To-hit +${phase.firingModifier} next turn.</li>`);
 
@@ -517,9 +662,10 @@ export async function endTurn(actor) {
       lines.push(`<li>Avoid ammunition explosion ${phase.ammoExplosionTarget}+: rolled ${roll.total}, safe.</li>`);
     } else {
       const bins = actor.items.filter(item => item.type === "ammo"
-        && !isLocationDestroyed(system, item.system.location))
+        && !isLocationDestroyed(system, item.system.location)
+        && !(item.system.mountId && effects.destroyedMounts.has(item.system.mountId)))
         .map(item => ({ id: item.id, name: item.name, location: item.system.location,
-          shots: item.system.shots, damagePerShot: item.system.damagePerShot }));
+          shots: item.system.shots, damagePerShot: item.system.damagePerShot, mountId: item.system.mountId }));
       explosion = worstAmmoBin(bins);
       lines.push(explosion
         ? `<li class="bmfs-destroyed">Avoid ammunition explosion ${phase.ammoExplosionTarget}+: rolled ${roll.total}. `
@@ -527,6 +673,9 @@ export async function endTurn(actor) {
         : `<li>Ammunition explosion rolled ${roll.total}, but no loaded bin with damage per shot is installed.</li>`);
     }
   }
+
+  // Damaged life support hurts the MechWarrior at high heat.
+  const lifeSupportDamage = lifeSupportPilotDamage(phase.heat, effects.lifeSupportHits);
 
   // Unconscious MechWarriors try to wake up in the End Phase.
   if (!system.pilot.conscious && system.pilot.hits < 6) {
@@ -557,13 +706,24 @@ export async function endTurn(actor) {
 
   if (explosion) {
     await actor.items.get(explosion.id)?.update({ "system.shots": 0 });
-    const result = await applyHitsToMech(actor, [{ location: explosion.location, damage: explosion.explosionDamage }], { internalOnly: true });
+    if (explosion.mountId) await actor.update({ "system.slots": destroyMount(actor.system.toObject().slots, explosion.mountId) });
+    const vented = hasCase(actor.system.slots?.[explosion.location]);
+    const result = await applyHitsToMech(actor, [{
+      location: explosion.location, damage: explosion.explosionDamage, noTransfer: vented,
+      cause: vented ? "ammunition explosion, CASE" : "ammunition explosion"
+    }], { internalOnly: true });
     rolls.push(...result.rolls);
     lines.push(...result.lines);
     const pilot = {};
     const pilotLines = [];
     Object.assign(pilot, await pilotDamage(actor, 2, rolls, pilotLines));
     await actor.update(pilot);
+    lines.push(...pilotLines);
+  }
+
+  if (lifeSupportDamage && actor.system.pilot.hits < 6) {
+    const pilotLines = [`<li>Damaged life support at heat ${phase.heat}:</li>`];
+    await actor.update(await pilotDamage(actor, lifeSupportDamage, rolls, pilotLines));
     lines.push(...pilotLines);
   }
 
@@ -574,10 +734,16 @@ export async function endTurn(actor) {
   });
 }
 
-// Walking MP lost to heat (Running MP recalculated from it); Jumping is unaffected.
+// Movement after leg damage, lost jump jets and heat. Heat and leg damage
+// reduce Walking MP (Running is recalculated); jump jets lost reduce Jumping.
 export function effectiveMovementRatings(system) {
   const penalty = heatMovementPenalty(system.heat.current);
-  if (!penalty) return { walk: system.movement.walk, run: system.movement.run, jump: system.movement.jump, penalty };
-  const walk = Math.max(0, system.movement.walk - penalty);
-  return { walk, run: Math.ceil(walk * 1.5), jump: system.movement.jump, penalty };
+  const effects = system.slots ? criticalEffects(system) : null;
+  const legs = effects?.legs ?? { hips: 0, actuators: 0, destroyed: 0 };
+  const leg = legMovement(system.movement.walk, legs);
+  const walk = Math.max(0, leg.walk - penalty);
+  const changed = penalty || leg.walk !== system.movement.walk;
+  const run = !leg.canRun ? walk : (changed ? Math.ceil(walk * 1.5) : system.movement.run);
+  const jump = Math.max(0, system.movement.jump - (effects?.jumpJetsLost ?? 0));
+  return { walk, run, jump, penalty, legDamage: leg.walk !== system.movement.walk };
 }

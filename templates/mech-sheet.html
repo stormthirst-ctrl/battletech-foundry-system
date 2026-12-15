@@ -3,6 +3,10 @@
     <img class="profile-img" src="{{actor.img}}" alt="{{actor.name}}">
     <div class="header-fields">
       <h1><input name="name" type="text" value="{{actor.name}}" placeholder="BattleMech Name"></h1>
+      <div class="bmfs-header-actions">
+        <button type="button" data-action="importMtf"><i class="fa-solid fa-file-import"></i> Import .mtf</button>
+        {{#if system.mech.engine}}<span class="hint">{{system.mech.techBase}} · {{system.mech.engine}} · {{system.mech.gyro}}</span>{{/if}}
+      </div>
       <div class="grid grid-4">
         <label>Chassis <input name="system.mech.chassis" type="text" value="{{system.mech.chassis}}"></label>
         <label>Variant <input name="system.mech.variant" type="text" value="{{system.mech.variant}}"></label>
@@ -50,12 +54,12 @@
       <h3>Heat</h3>
       <div class="grid grid-4">
         <label>Heat Level <input name="system.heat.current" type="number" min="0" value="{{system.heat.current}}"></label>
-        <label>Heat Sinks (dissipation) <input name="system.heat.sinks" type="number" min="0" value="{{system.heat.sinks}}"></label>
+        <label>Heat Sinks (dissipation{{#if system.heat.doubleSinks}}, {{system.heat.sinkCount}} double{{/if}}) <input name="system.heat.sinks" type="number" min="0" value="{{system.heat.sinks}}"></label>
         <label>Weapon Heat This Turn <input name="system.heat.weapons" type="number" min="0" value="{{system.heat.weapons}}"></label>
         <label>Other Heat / Cooling <input name="system.heat.other" type="number" value="{{system.heat.other}}"></label>
       </div>
       <p class="bmfs-heat-summary">
-        This turn +{{heatInfo.thisTurn}} → End Phase heat <strong>{{heatInfo.projected}}</strong>.
+        Dissipating {{effectiveSinks}}. This turn +{{heatInfo.thisTurn}} → End Phase heat <strong>{{heatInfo.projected}}</strong>.
         {{#if heatInfo.firingModifier}}Current to-hit +{{heatInfo.firingModifier}}.{{/if}}
         {{#if heatInfo.movementPenalty}}Current Walking −{{heatInfo.movementPenalty}} MP.{{/if}}
         {{#if heatInfo.projectedShutdown}}<span class="bmfs-warn">Shutdown check {{heatInfo.projectedShutdown}}.</span>{{/if}}
@@ -112,6 +116,13 @@
     </table>
   </section>
 
+  {{#if damageNotes.length}}
+  <section class="panel bmfs-damage-notes">
+    <h2>Critical Damage</h2>
+    <ul>{{#each damageNotes as |note|}}<li>{{note}}</li>{{/each}}</ul>
+  </section>
+  {{/if}}
+
   <section class="panel">
     <h2>Weapons</h2>
     <p class="hint">Target one token (T), then press Fire. Each drop creates a separate embedded Item.</p>
@@ -119,8 +130,8 @@
       <thead><tr><th>Name</th><th>Location</th><th>Damage</th><th>Heat</th><th>Min</th><th>Range</th><th>Actions</th></tr></thead>
       <tbody>
         {{#each weapons as |item|}}
-        <tr data-item-id="{{item.id}}" class="{{#if item.system.firedThisTurn}}bmfs-fired{{/if}}">
-          <td>{{item.name}}{{#if item.system.rearMounted}} (R){{/if}}</td>
+        <tr data-item-id="{{item.id}}" class="{{#if item.system.firedThisTurn}}bmfs-fired{{/if}} {{#if item.destroyed}}bmfs-item-destroyed{{/if}}">
+          <td>{{item.name}}{{#if item.system.toHitModifier}} <span class="hint">({{item.system.toHitModifier}} to-hit)</span>{{/if}}</td>
           <td>{{item.locationLabel}}</td>
           <td>{{#if item.system.cluster.size}}{{item.system.cluster.damagePerMissile}}/msl ×{{item.system.cluster.size}}{{else}}{{item.system.damage}}{{/if}}</td>
           <td>{{item.system.heat}}</td>
@@ -170,7 +181,7 @@
       <thead><tr><th>Name</th><th>Ammo Type</th><th>Location</th><th>Shots</th><th>Actions</th></tr></thead>
       <tbody>
         {{#each ammo as |item|}}
-        <tr data-item-id="{{item.id}}">
+        <tr data-item-id="{{item.id}}" class="{{#if item.destroyed}}bmfs-item-destroyed{{/if}}">
           <td>{{item.name}}</td>
           <td>{{item.system.ammoType}}</td>
           <td>{{item.locationLabel}}</td>
@@ -186,6 +197,29 @@
       </tbody>
     </table>
   </section>
+
+  {{#if slotLocations.length}}
+  <section class="panel">
+    <h2>Critical Slots</h2>
+    <p class="hint">Click a slot to mark it destroyed or repaired (a weapon or heat sink toggles all its slots). Critical hits pick slots automatically.</p>
+    <div class="bmfs-slot-grid">
+      {{#each slotLocations as |loc|}}
+      <div class="bmfs-slot-location">
+        <h3>{{loc.label}}</h3>
+        <ol>
+          {{#each loc.slots as |slot|}}
+          <li class="bmfs-slot {{#if slot.destroyed}}destroyed{{/if}} {{#unless slot.hittable}}unhittable{{/unless}}">
+            {{#if slot.isEmpty}}<span class="bmfs-slot-name">—</span>{{else}}
+            <button type="button" data-action="toggleSlot" data-location="{{loc.key}}" data-index="{{slot.index}}" title="{{slot.kindLabel}}">{{slot.name}}</button>
+            {{/if}}
+          </li>
+          {{/each}}
+        </ol>
+      </div>
+      {{/each}}
+    </div>
+  </section>
+  {{/if}}
 
   <div class="button-row bmfs-save-row">
     <button type="submit"><i class="fa-solid fa-floppy-disk"></i> Save Changes</button>
