@@ -31,7 +31,7 @@ import {
 } from "../module/foundry-combat.js";
 
 const SYSTEM_ID = "battletech-foundry-system";
-const SYSTEM_VERSION = "0.7.1-alpha.0";
+const SYSTEM_VERSION = "0.7.2-alpha.0";
 const TARGET_FOUNDRY = "14.364";
 const pendingTokenMovementPlans = new Map();
 const terrainInputFields = [
@@ -638,6 +638,14 @@ Hooks.once("init", () => {
     config: true,
     type: Boolean,
     default: true
+  });
+  game.settings.register(SYSTEM_ID, "autoApplyDamage", {
+    name: "Apply weapon damage automatically",
+    hint: "Apply hits to the target as soon as an attack card is posted, instead of pressing Apply damage on the card. The GM's client applies it, so players can damage 'Mechs they don't own; with no GM connected, the attacker's client applies damage only to 'Mechs it owns.",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: false
   });
   game.settings.register(SYSTEM_ID, "tokenArtVersion", {
     scope: "world", config: false, type: Number, default: 0

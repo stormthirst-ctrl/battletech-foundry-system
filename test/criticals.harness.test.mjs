@@ -184,3 +184,51 @@ test("movement with leg and jump jet damage", () => {
   ratings = fc.effectiveMovementRatings(mech.system);
   assert.deepEqual([ratings.walk, ratings.run], [1, 1]);
 });
+
+test("automatic damage: off, GM applies once, other clients stay out, no-GM fallback", async () => {
+  const target = importedMech("AutoTarget");
+  globalThis.fromUuid = async uuid => (uuid === "Token.t" ? { actor: target } : null);
+  let auto = false;
+  let gm = { isSelf: true };
+  game.settings = { get: (_, key) => (key === "autoApplyDamage" ? auto : false) };
+  game.users = { get activeGM() { return gm; } };
+  game.user.id = "me";
+  const makeMessage = id => {
+    const flags = { attack: { targetTokenUuid: "Token.t", attacker: "A", weapon: "AC/20", applied: false,
+      hits: [{ location: "centerTorso", damage: 20, rear: false, tac: false }] } };
+    return {
+      id, author: { id: "me" },
+      getFlag: (_, key) => flags[key],
+      async setFlag(_, key, value) { flags[key] = value; },
+      canUserModify: () => true
+    };
+  };
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+  const armor = () => target.system.armor.centerTorso.front;
+
+  const start = armor();
+  fc.autoApplyAttack(makeMessage("m1"));
+  await settle();
+  assert.equal(armor(), start, "setting off: nothing happens");
+
+  auto = true;
+  const m2 = makeMessage("m2");
+  fc.autoApplyAttack(m2);
+  await settle();
+  assert.equal(armor(), start - 20, "GM client applies");
+  assert.equal(m2.getFlag("x", "attack").applied, true);
+  fc.autoApplyAttack(m2);
+  assert.equal(await fc.applyAttackMessage(m2, { quiet: true }), false, "never twice");
+  await settle();
+  assert.equal(armor(), start - 20);
+
+  gm = { isSelf: false };
+  fc.autoApplyAttack(makeMessage("m3"));
+  await settle();
+  assert.equal(armor(), start - 20, "a non-GM client leaves it to the GM");
+
+  gm = null;
+  fc.autoApplyAttack(makeMessage("m4"));
+  await settle();
+  assert.equal(target.system.armor.centerTorso.front, Math.max(0, start - 40), "no GM: the attacker applies to a 'Mech it owns");
+});

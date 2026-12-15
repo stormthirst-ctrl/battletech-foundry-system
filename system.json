@@ -2,7 +2,7 @@
   "id": "battletech-foundry-system",
   "title": "BattleMech Foundry System",
   "description": "Classic BattleTech for Foundry VTT 14: MegaMek .mtf import, terrain movement, weapon attacks with automatic modifiers, hit locations, cluster hits, damage transfer, critical slots with ammunition explosions and CASE, pilot damage and the heat scale. Fork of BattleMech Foundry System 0.3.3-alpha.0.",
-  "version": "0.7.1-alpha.0",
+  "version": "0.7.2-alpha.0",
   "compatibility": {
     "minimum": "14.364",
     "verified": "14.371"

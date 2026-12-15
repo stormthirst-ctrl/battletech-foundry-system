@@ -44,7 +44,8 @@ The system bundles weapon statistics only (generated from MegaMek's weapon defin
    and immobile targets, and woods in the target hex and along the line (from terrain Regions). You can change
    any of these and add partial cover, secondary target or other modifiers. Heat and ammunition are spent,
    then the chat card shows the attack roll, cluster roll and hit locations.
-3. **Damage:** the GM or the target's owner presses **Apply damage** on the card. Armour (front or rear), internal
+3. **Damage:** the GM or the target's owner presses **Apply damage** on the card, or turn on **Apply weapon damage
+   automatically** in the system settings. Armour (front or rear), internal
    structure, transfer inward, destroyed locations (a side torso takes its arm), Through-Armour Criticals,
    critical determination rolls, blown-off limbs, head hits, pilot consciousness rolls and 'Mech destruction
    are all handled.
@@ -53,6 +54,13 @@ The system bundles weapon statistics only (generated from MegaMek's weapon defin
    ammunition explosions (the bin doing most damage) and pilot recovery. Movement and fired weapons are then
    cleared. Heat effects on movement and to-hit apply automatically next turn. You can turn off the automatic
    End Phase in the system settings.
+
+## 0.7.2-alpha.0 — Automatic damage option
+
+- New world setting **Apply weapon damage automatically** (Game Settings → Configure Settings → System Settings).
+  When on, hits go onto the target as soon as the attack card is posted. The active GM's client applies them, so
+  players can damage 'Mechs they don't own; with no GM connected, the attacker's client applies damage only to
+  'Mechs it owns and otherwise leaves the **Apply damage** button. Each card is applied once.
 
 ## 0.7.1-alpha.0 — Token facing fix
 

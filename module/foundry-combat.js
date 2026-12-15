@@ -533,15 +533,42 @@ export function criticalEffects(system) {
   return deriveCriticalEffects(system.slots ?? {}, { gyro: system.mech?.gyro, structure: system.structure });
 }
 
-async function onApplyDamageClick(message, button) {
-  const data = message.getFlag(SYSTEM_ID, "attack");
-  if (!data || data.applied) return ui.notifications.info("That damage has already been applied.");
-  const tokenDocument = data.targetTokenUuid ? await fromUuid(data.targetTokenUuid) : null;
-  const actor = tokenDocument?.actor ?? (data.targetActorUuid ? await fromUuid(data.targetActorUuid) : null);
-  if (!actor || actor.type !== "mech") return ui.notifications.warn("The target 'Mech could not be found.");
-  if (!actor.isOwner) return ui.notifications.warn(`Only the GM or ${actor.name}'s owner can apply this damage.`);
+// Messages this client has already applied, in case it may not flag them.
+const appliedHere = new Set();
 
-  button.disabled = true;
+async function attackTarget(data) {
+  const tokenDocument = data.targetTokenUuid ? await fromUuid(data.targetTokenUuid) : null;
+  return tokenDocument?.actor ?? (data.targetActorUuid ? await fromUuid(data.targetActorUuid) : null);
+}
+
+/**
+ * Apply the damage recorded on an attack card to its target, once.
+ * Returns true if this client applied it. `quiet` suppresses notifications
+ * (used by automatic application).
+ */
+export async function applyAttackMessage(message, { quiet = false } = {}) {
+  const say = (level, text) => { if (!quiet) ui.notifications[level](text); };
+  const data = message.getFlag(SYSTEM_ID, "attack");
+  if (!data || data.applied || appliedHere.has(message.id)) {
+    say("info", "That damage has already been applied.");
+    return false;
+  }
+  if (!data.hits?.length) return false;
+  const actor = await attackTarget(data);
+  if (!actor || actor.type !== "mech") {
+    say("warn", "The target 'Mech could not be found.");
+    return false;
+  }
+  if (!actor.isOwner) {
+    say("warn", `Only the GM or ${actor.name}'s owner can apply this damage.`);
+    return false;
+  }
+
+  // Claim the card first so no other click or client applies it twice.
+  appliedHere.add(message.id);
+  if (message.canUserModify(game.user, "update")) {
+    await message.setFlag(SYSTEM_ID, "attack", { ...data, applied: true });
+  }
   const { rolls, lines } = await applyHitsToMech(actor, data.hits);
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
@@ -549,12 +576,40 @@ async function onApplyDamageClick(message, button) {
       <p class="hint">${escape(data.attacker)}'s ${escape(data.weapon)}</p><ul>${lines.join("")}</ul></section>`,
     rolls
   });
-  if (message.canUserModify(game.user, "update")) {
-    await message.setFlag(SYSTEM_ID, "attack", { ...data, applied: true });
-  }
+  return true;
+}
+
+async function onApplyDamageClick(message, button) {
+  button.disabled = true;
+  const applied = await applyAttackMessage(message);
+  if (!applied && !message.getFlag(SYSTEM_ID, "attack")?.applied && !appliedHere.has(message.id)) button.disabled = false;
+}
+
+/**
+ * With "Apply weapon damage automatically" on, one client applies each new
+ * attack card: the active GM's, or with no GM connected the attacker's own
+ * client if it owns the target (otherwise the Apply button stays).
+ */
+export function autoApplyAttack(message) {
+  if (!game.settings.get(SYSTEM_ID, "autoApplyDamage")) return;
+  const data = message.getFlag(SYSTEM_ID, "attack");
+  if (!data || data.applied || !data.hits?.length) return;
+  const gm = game.users.activeGM;
+  const authorId = message.author?.id ?? message.user?.id;
+  if (gm ? !gm.isSelf : authorId !== game.user.id) return;
+  void (async () => {
+    const applied = await applyAttackMessage(message, { quiet: true });
+    if (!applied && !gm && !appliedHere.has(message.id)) {
+      ui.notifications.info("No GM is connected to apply that damage automatically; the target's owner can press Apply damage.");
+    }
+  })().catch(error => {
+    console.error("BMFS | Automatic damage failed", error);
+    ui.notifications.error(`Damage could not be applied automatically: ${error.message}`);
+  });
 }
 
 export function registerChatHooks() {
+  Hooks.on("createChatMessage", message => autoApplyAttack(message));
   Hooks.on("renderChatMessageHTML", (message, html) => {
     const button = html.querySelector?.(".bmfs-apply-damage");
     if (!button) return;
