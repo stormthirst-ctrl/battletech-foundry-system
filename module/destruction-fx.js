@@ -5,6 +5,8 @@
 // Only Sprite, Container, ticker and alpha/scale/rotation are used, so the
 // effect works the same on the PixiJS versions Foundry has shipped.
 
+import { destructionShakeStrength, shakeScreen } from "./screen-shake.js";
+
 const SYSTEM_ID = "battletech-foundry-system";
 export const FX_PATH = `systems/${SYSTEM_ID}/assets/fx`;
 export const EXPLOSION_SOUND = `systems/${SYSTEM_ID}/assets/sounds/mech-explosion.ogg`;
@@ -224,7 +226,10 @@ export function onMechDestroyed(actor) {
       void playExplosion(token, { seed: seedFrom(`${token.id}:${game.combat?.round ?? 0}`) })
         .catch(error => console.warn("BMFS | Explosion effect failed", error));
     }
-    if (tokens.length) playExplosionSound();
+    if (tokens.length) {
+      playExplosionSound();
+      shakeScreen({ duration: 900, strength: destructionShakeStrength(actor.system?.mech?.tonnage), frequency: 30, fadeOutDuration: 500 });
+    }
   }
   if (isWreckMarker(actor)) void markWreck(actor);
 }

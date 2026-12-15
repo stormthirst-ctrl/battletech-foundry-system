@@ -96,4 +96,24 @@ from scipy.io import wavfile
 wavfile.write(wav, SR, (mix.T * 32767).astype(np.int16))
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-c:a", "libopus", "-b:a", "128k", os.path.join(SND, "mech-explosion.ogg")], check=True)
 os.remove(wav)
-print("fx and sound written")
+
+# ---------------------------------------------------------------- earthquake rumble
+T = 7.0; n = int(SR * T); t = np.arange(n) / SR
+env = np.clip(t / 0.8, 0, 1) ** 1.5 * np.clip((T - t) / 2.5, 0, 1) ** 1.2
+swell = 0.75 + 0.25 * np.sin(2 * np.pi * 0.7 * t) * np.sin(2 * np.pi * 0.23 * t + 1)
+deep = lp(stereo_noise(), 60) * 14
+mid = lp(hp(stereo_noise(), 80), 300) * 1.4
+groan = np.sin(2 * np.pi * np.cumsum(26 + 6 * np.sin(2 * np.pi * 0.31 * t)) / SR) * 0.5
+quake = (deep + mid + groan) * env * swell
+cracks = np.zeros((2, n))
+for _ in range(60):
+    start = int(SR * rng.uniform(0.6, T - 1.5)); length = int(SR * rng.uniform(0.01, 0.08)); ch = rng.integers(0, 2)
+    seg = lp(hp(rng.standard_normal(length), 400, 2), 3000, 2) * np.exp(-np.arange(length) / (length / 3))
+    cracks[ch, start:start + length] += seg * rng.uniform(0.1, 0.45) * env[start]
+quake += cracks
+quake = np.tanh(quake * 1.2); quake /= np.abs(quake).max() / 0.95
+wav = os.path.join(SND, "earthquake.wav")
+wavfile.write(wav, SR, (quake.T * 32767).astype(np.int16))
+subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-c:a", "libopus", "-b:a", "128k", os.path.join(SND, "earthquake.ogg")], check=True)
+os.remove(wav)
+print("fx and sounds written")

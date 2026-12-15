@@ -55,6 +55,17 @@ The system bundles weapon statistics only (generated from MegaMek's weapon defin
    cleared. Heat effects on movement and to-hit apply automatically next turn. You can turn off the automatic
    End Phase in the system settings.
 
+## 0.9.1-alpha.0 — Screen shake and earthquakes
+
+- A destroyed 'Mech now shakes everyone's view as it explodes; heavier 'Mechs shake harder.
+- **Earthquakes** (GM): shake every player on the current scene, with a rumbling sound.
+  Make a script macro with either of these:
+  - `game.bmfs.earthquakeDialog()` asks for Tremor / Earthquake / Cataclysm, the length and whether to play the rumble.
+  - `game.bmfs.earthquake({ duration: 6000, strength: 25, sound: true })` shakes straight away (all options are optional;
+    strength is in pixels, 1 to 60; `frequency`, `fadeInDuration`, `fadeOutDuration` and `rotation` work as in Sequencer).
+- Uses Sequencer's canvas shake when Sequencer is active, and a built-in shake when it isn't.
+- New per-player setting **Screen shake**, for anyone who finds it uncomfortable. The rumble uses the **Explosion volume** setting.
+
 ## 0.9.0-alpha.0 — Destruction effects
 
 - When a 'Mech is destroyed, every connected player sees an explosion over its token

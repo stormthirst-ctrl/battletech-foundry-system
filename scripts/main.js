@@ -19,6 +19,7 @@ import * as combatRules from "../module/combat.js";
 import { registerImportHooks, showImportDialog } from "../module/foundry-import.js";
 import { registerArgonHud } from "../module/argon-hud.js";
 import { playExplosion, playExplosionSound, registerDestructionEffects } from "../module/destruction-fx.js";
+import { destructionShakeStrength, earthquake, earthquakeDialog, registerScreenShake, registerShakeSocket, shakeScreen } from "../module/screen-shake.js";
 import { SLOT_KIND_LABELS } from "../module/criticals.js";
 import * as recordSheet from "../module/record-sheet.js";
 import { SPRITE_PATH } from "../module/sprites.js";
@@ -33,7 +34,7 @@ import {
 } from "../module/foundry-combat.js";
 
 const SYSTEM_ID = "battletech-foundry-system";
-const SYSTEM_VERSION = "0.9.0-alpha.0";
+const SYSTEM_VERSION = "0.9.1-alpha.0";
 const TARGET_FOUNDRY = "14.364";
 const pendingTokenMovementPlans = new Map();
 const terrainInputFields = [
@@ -655,6 +656,7 @@ Hooks.once("init", () => {
   registerChatHooks();
   registerImportHooks();
   registerArgonHud();
+  registerScreenShake();
   registerDestructionEffects();
 
   CONFIG.Actor.dataModels.mech = MechDataModel;
@@ -714,6 +716,7 @@ async function migrateTokenArt() {
 }
 
 Hooks.once("ready", () => {
+  registerShakeSocket();
   void migrateTokenArt().catch(error => console.error("BMFS | Token art update failed", error));
   const foundryVersion = game.version ?? game.release?.version ?? "unknown";
   const generation = game.release?.generation ?? "unknown";
@@ -736,8 +739,14 @@ Hooks.once("ready", () => {
     // Replay the destruction effect on the selected tokens (for testing or drama).
     explode(tokens = canvas.tokens.controlled) {
       for (const token of tokens) void playExplosion(token);
-      if (tokens.length) playExplosionSound();
+      if (tokens.length) {
+        playExplosionSound();
+        shakeScreen({ duration: 900, strength: destructionShakeStrength(tokens[0].actor?.system?.mech?.tonnage), frequency: 30, fadeOutDuration: 500 });
+      }
     },
+    // GM: shake every player on the current scene, with a rumble. See README for options.
+    earthquake,
+    earthquakeDialog,
     async endTurnAll() {
       const actors = new Set((canvas?.tokens?.placeables ?? [])
         .map(token => token.actor)
