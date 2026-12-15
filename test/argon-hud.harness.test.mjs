@@ -100,3 +100,17 @@ test("the HUD registers for 'Mechs and builds every panel", async () => {
   actor.system.slots.centerTorso[0].destroyed = true;
   assert.equal(drawer.categories[1].buttons[0].cells[0].label, "Engine hits 1 (+5 heat per turn)");
 });
+
+test("Argon's missing-module warning is skipped for this system only", () => {
+  let warned = 0;
+  class FakeCoreHud { performModuleCheck() { warned += 1; } }
+  globalThis.CONFIG = { ARGON: { CORE: { CoreHud: FakeCoreHud } } };
+  hooks.setup[0]();
+  new FakeCoreHud().performModuleCheck();
+  assert.equal(warned, 0);
+  assert.equal(hud.skipArgonModuleCheck(), false, "patched only once");
+  game.system.id = "dnd5e";
+  new FakeCoreHud().performModuleCheck();
+  assert.equal(warned, 1);
+  game.system.id = "battletech-foundry-system";
+});

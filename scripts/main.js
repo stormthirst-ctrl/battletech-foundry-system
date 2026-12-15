@@ -32,7 +32,7 @@ import {
 } from "../module/foundry-combat.js";
 
 const SYSTEM_ID = "battletech-foundry-system";
-const SYSTEM_VERSION = "0.8.0-alpha.0";
+const SYSTEM_VERSION = "0.8.1-alpha.0";
 const TARGET_FOUNDRY = "14.364";
 const pendingTokenMovementPlans = new Map();
 const terrainInputFields = [

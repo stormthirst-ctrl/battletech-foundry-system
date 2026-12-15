@@ -78,7 +78,25 @@ function refreshHud(actor) {
   hud.components?.movement?.render?.();
 }
 
+// Argon CORE warns at startup unless a module called
+// "enhancedcombathud-<system id>" is active. This adaptation is built into the
+// system instead, so skip that check for this system only. It runs before
+// Argon creates its HUD on "ready".
+export function skipArgonModuleCheck() {
+  const CoreHud = globalThis.CONFIG?.ARGON?.CORE?.CoreHud;
+  if (!CoreHud?.prototype?.performModuleCheck || CoreHud.prototype.performModuleCheck.bmfs) return false;
+  const original = CoreHud.prototype.performModuleCheck;
+  const patched = function performModuleCheck(...args) {
+    if (game.system.id === SYSTEM_ID) return undefined;
+    return original.apply(this, args);
+  };
+  patched.bmfs = true;
+  CoreHud.prototype.performModuleCheck = patched;
+  return true;
+}
+
 export function registerArgonHud() {
+  Hooks.once("setup", () => skipArgonModuleCheck());
   Hooks.on("argonInit", CoreHUD => {
     if (game.system.id !== SYSTEM_ID) return;
     const ARGON = CoreHUD.ARGON;
