@@ -1,6 +1,7 @@
 // Foundry-side combat workflow: weapon attacks, damage application and the
 // Heat Phase. Rules arithmetic lives in combat.js; this file handles tokens,
 // dice, dialogs, chat cards and document updates.
+import { weaponSound } from "./weapon-sounds.js";
 import {
   ATTACK_DIRECTIONS,
   LOCATIONS,
@@ -318,7 +319,9 @@ export async function fireWeapon(actor, weapon) {
           weapon: weapon.name,
           attacker: actor.name,
           hits: appliedHits.map(({ location, rear, damage, tac }) => ({ location, rear, damage, tac })),
-          applied: false
+          applied: false,
+          // Every hit explodes, including ones that strike cover.
+          sound: { ...weaponSound(weapon.system, weapon.name), fired, impacts: hits.map(h => h.damage) }
         }
       }
     }

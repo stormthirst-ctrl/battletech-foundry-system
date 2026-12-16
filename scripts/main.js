@@ -19,6 +19,7 @@ import * as combatRules from "../module/combat.js";
 import { registerImportHooks, showImportDialog } from "../module/foundry-import.js";
 import { registerArgonHud } from "../module/argon-hud.js";
 import { playExplosion, playExplosionSound, registerDestructionEffects } from "../module/destruction-fx.js";
+import { registerWeaponSounds } from "../module/weapon-sounds.js";
 import { destructionShakeStrength, earthquake, earthquakeDialog, registerScreenShake, registerShakeSocket, shakeScreen } from "../module/screen-shake.js";
 import { SLOT_KIND_LABELS } from "../module/criticals.js";
 import * as recordSheet from "../module/record-sheet.js";
@@ -34,7 +35,7 @@ import {
 } from "../module/foundry-combat.js";
 
 const SYSTEM_ID = "battletech-foundry-system";
-const SYSTEM_VERSION = "0.9.2-alpha.0";
+const SYSTEM_VERSION = "0.10.0-alpha.0";
 const TARGET_FOUNDRY = "14.364";
 const pendingTokenMovementPlans = new Map();
 const terrainInputFields = [
@@ -657,6 +658,7 @@ Hooks.once("init", () => {
   registerImportHooks();
   registerArgonHud();
   registerScreenShake();
+  registerWeaponSounds();
   registerDestructionEffects();
 
   CONFIG.Actor.dataModels.mech = MechDataModel;

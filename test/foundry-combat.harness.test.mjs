@@ -60,8 +60,8 @@ globalThis.canvas = {
 const fc = await import(new URL("../module/foundry-combat.js", import.meta.url));
 const attacker = makeMech("Hunchback");
 const target = makeMech("Locust");
-const ac20 = makeItem("weapon", "AC/20", { location: "rightTorso", rearMounted: false, damage: 20, heat: 7, minRange: 0, ammoType: "AC/20", ammoPerShot: 1, shots: 0, range: { short: 3, medium: 6, long: 9 }, cluster: { size: 0, damagePerMissile: 1, groupSize: 5 }, firedThisTurn: false });
-const lrm = makeItem("weapon", "LRM 10", { location: "leftTorso", rearMounted: false, damage: 1, heat: 4, minRange: 6, ammoType: "LRM-10", ammoPerShot: 1, shots: 0, range: { short: 7, medium: 14, long: 21 }, cluster: { size: 10, damagePerMissile: 1, groupSize: 5 }, firedThisTurn: false });
+const ac20 = makeItem("weapon", "AC/20", { weaponType: "autocannon", location: "rightTorso", rearMounted: false, damage: 20, heat: 7, minRange: 0, ammoType: "AC/20", ammoPerShot: 1, shots: 0, range: { short: 3, medium: 6, long: 9 }, cluster: { size: 0, damagePerMissile: 1, groupSize: 5 }, firedThisTurn: false });
+const lrm = makeItem("weapon", "LRM 10", { weaponType: "missile", location: "leftTorso", rearMounted: false, damage: 1, heat: 4, minRange: 6, ammoType: "LRM-10", ammoPerShot: 1, shots: 0, range: { short: 7, medium: 14, long: 21 }, cluster: { size: 10, damagePerMissile: 1, groupSize: 5 }, firedThisTurn: false });
 const bin = makeItem("ammo", "AC/20 Ammo", { ammoType: "AC/20", location: "leftTorso", shots: 5, maxShots: 5, damagePerShot: 20 });
 const lrmBin = makeItem("ammo", "LRM Ammo", { ammoType: "LRM-10", location: "leftTorso", shots: 12, maxShots: 12, damagePerShot: 10 });
 attacker.items.push(ac20, lrm, bin, lrmBin);
@@ -80,6 +80,8 @@ check(card?.flags?.["battletech-foundry-system"]?.attack?.hits?.[0]?.location ==
 check(card.flags["battletech-foundry-system"].attack.hits[0].rear === true, "rear attack flagged");
 check(attacker.system.heat.weapons === 7, "weapon heat recorded");
 check(bin.system.shots === 4, "one AC/20 shot used");
+const acSound = card.flags["battletech-foundry-system"].attack.sound;
+check(acSound.key === "ac-heavy" && acSound.fired && acSound.impacts.join() === "20", "AC/20 card carries a heavy AC shot and one 20-point impact");
 check(ac20.system.firedThisTurn, "weapon marked fired");
 check(/Needs <strong>8\+/.test(card.content), "to-hit 8: gunnery 4, medium +2, own walk +1, target +1");
 
@@ -103,6 +105,8 @@ const lcard = chat.at(-1);
 check(/Minimum range \+2/.test(lcard.content), "LRM at 5 hexes: minimum range +2");
 check(/6 of 10 hit/.test(lcard.content), "cluster 7 on 10 = 6 missiles");
 check(lcard.flags["battletech-foundry-system"].attack.hits.length === 0, "leg hits strike partial cover");
+const lrmSound = lcard.flags["battletech-foundry-system"].attack.sound;
+check(lrmSound.key === "lrm" && lrmSound.impacts.length === 2, "missiles that strike cover still explode");
 
 // 5. Head hit and pilot
 dice = [2]; // consciousness roll fails vs 3
