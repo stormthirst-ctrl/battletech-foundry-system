@@ -101,7 +101,30 @@ function measureWoods(attacker, target) {
 
 // --------------------------------------------------------------- attacks
 
-export function weaponBlockedReason(actor, weapon) {
+// ------------------------------------------------------------ turn order
+
+function combatantIsActor(combatant, actor) {
+  if (!combatant) return false;
+  if (actor.isToken) return combatant.tokenId === actor.token?.id;
+  return combatant.actorId === actor.id;
+}
+
+/**
+ * With "Only fire on the 'Mech's turn" on and a combat running, why this 'Mech
+ * can't fire now, or null if it can.
+ */
+export function turnBlockedReason(actor, combat = game.combat) {
+  if (!game.settings.get(SYSTEM_ID, "fireOnlyOnTurn")) return null;
+  if (!combat?.started) return null;
+  if (!combat.combatants.some(combatant => combatantIsActor(combatant, actor))) {
+    return `${actor.name} isn't in the combat.`;
+  }
+  const current = combat.combatant;
+  if (combatantIsActor(current, actor)) return null;
+  return `It's not ${actor.name}'s turn${current?.name ? ` (${current.name} is up)` : ""}.`;
+}
+
+export function weaponBlockedReason(actor, weapon, { ignoreTurn = false } = {}) {
   const system = actor.system;
   if (system.status.destroyed) return `${actor.name} is destroyed.`;
   if (system.heat.shutdown) return `${actor.name} is shut down.`;
@@ -116,7 +139,7 @@ export function weaponBlockedReason(actor, weapon) {
   }
   if (effects.cannotFire) return `${actor.name}'s sensors are destroyed: no weapon attacks.`;
   if (system.pilot.hits >= 6) return `${actor.name}'s MechWarrior is dead.`;
-  return null;
+  return ignoreTurn ? null : turnBlockedReason(actor);
 }
 
 function findAmmoBin(actor, weapon) {
@@ -161,8 +184,19 @@ function attackDialogContent({ actor, weapon, target, distance, range, direction
 }
 
 export async function fireWeapon(actor, weapon) {
-  const blocked = weaponBlockedReason(actor, weapon);
+  const blocked = weaponBlockedReason(actor, weapon, { ignoreTurn: true });
   if (blocked) return ui.notifications.warn(blocked);
+  const notTurn = turnBlockedReason(actor);
+  if (notTurn) {
+    // The GM may need to fire out of turn (fixing a mistake, a house rule), so ask instead.
+    if (!game.user.isGM) return ui.notifications.warn(notTurn);
+    const fireAnyway = await foundry.applications.api.DialogV2.confirm({
+      window: { title: "Out of turn" },
+      content: `<p>${escape(notTurn)}</p><p>Fire ${escape(weapon.name)} anyway?</p>`,
+      rejectClose: false
+    });
+    if (!fireAnyway) return;
+  }
 
   const attackerToken = tokenForActor(actor);
   if (!attackerToken) return ui.notifications.warn(`Place ${actor.name} on the scene before attacking.`);

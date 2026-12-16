@@ -35,7 +35,7 @@ import {
 } from "../module/foundry-combat.js";
 
 const SYSTEM_ID = "battletech-foundry-system";
-const SYSTEM_VERSION = "0.10.0-alpha.0";
+const SYSTEM_VERSION = "0.10.1-alpha.0";
 const TARGET_FOUNDRY = "14.364";
 const pendingTokenMovementPlans = new Map();
 const terrainInputFields = [
@@ -172,7 +172,7 @@ class BMFSMechSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         name: item.name,
         system: item.system,
         locationLabel: locationLabel(item.system.location),
-        blocked: weaponBlockedReason(this.actor, item),
+        blocked: weaponBlockedReason(this.actor, item, { ignoreTurn: game.user.isGM }),
         locShort: `${short(item.system.location)}${item.system.rearMounted ? " (R)" : ""}`,
         damageLabel: recordSheet.damageLabel(item.system),
         toHitLabel: item.system.toHitModifier > 0 ? `+${item.system.toHitModifier}` : String(item.system.toHitModifier),
@@ -651,6 +651,15 @@ Hooks.once("init", () => {
     type: Boolean,
     default: false
   });
+  game.settings.register(SYSTEM_ID, "fireOnlyOnTurn", {
+    name: "Only fire on the 'Mech's turn",
+    hint: "While a combat is running, a 'Mech's weapons can only fire when it's that 'Mech's turn in the combat tracker. Players are stopped; the GM is asked whether to fire anyway. Outside combat, weapons fire as normal.",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: false,
+    onChange: () => refreshTurnDisplays()
+  });
   game.settings.register(SYSTEM_ID, "tokenArtVersion", {
     scope: "world", config: false, type: Number, default: 0
   });
@@ -776,6 +785,22 @@ Hooks.once("ready", () => {
 });
 
 // End Phase at the turn of the round, run once by the active GM.
+// Weapons greyed out for "not your turn" need redrawing when the turn moves.
+function refreshTurnDisplays() {
+  for (const app of foundry.applications.instances.values()) {
+    if (app instanceof BMFSMechSheet && app.rendered) app.render();
+  }
+  const hud = ui.ARGON;
+  if (hud?.rendered && hud._actor?.type === "mech") {
+    for (const panel of hud.components?.main ?? []) if (panel.bmfsRefresh) panel.render();
+  }
+}
+for (const hook of ["updateCombat", "combatStart", "deleteCombat", "createCombatant", "deleteCombatant"]) {
+  Hooks.on(hook, () => {
+    if (game.settings.get(SYSTEM_ID, "fireOnlyOnTurn")) refreshTurnDisplays();
+  });
+}
+
 Hooks.on("updateCombat", (combat, changed, options) => {
   if (!("round" in changed) || options?.direction === -1) return;
   if (!game.users.activeGM?.isSelf) return;

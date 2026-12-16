@@ -31,7 +31,7 @@ globalThis.foundry = {
   utils: { escapeHTML: s => s, deepClone: o => structuredClone(o) },
   applications: { api: { DialogV2: { wait: async () => dialogAnswer } }, ux: { FormDataExtended: class {} } }
 };
-globalThis.game = { user: { targets: new Set() } };
+globalThis.game = { user: { targets: new Set() }, settings: { get: () => false } };
 globalThis.canvas = {
   tokens: { controlled: [] },
   grid: {
@@ -237,4 +237,60 @@ test("automatic damage: off, GM applies once, other clients stay out, no-GM fall
   fc.autoApplyAttack(makeMessage("m4"));
   await settle();
   assert.equal(target.system.armor.centerTorso.front, Math.max(0, start - 40), "no GM: the attacker applies to a 'Mech it owns");
+});
+
+test("only fire on the 'Mech's turn", async () => {
+  const mech = importedMech("TurnTaker");
+  const other = importedMech("Enemy");
+  const weapon = mech.items.find(item => item.type === "weapon");
+  let on = true;
+  game.settings = { get: (_, key) => (key === "fireOnlyOnTurn" ? on : false) };
+  const combatants = [
+    { actorId: "TurnTaker", tokenId: "t1", name: "TurnTaker" },
+    { actorId: "Enemy", tokenId: "t2", name: "Enemy" }
+  ];
+  const combat = { started: true, combatants, combatant: combatants[1] };
+  game.combat = combat;
+
+  assert.equal(fc.turnBlockedReason(mech), "It's not TurnTaker's turn (Enemy is up).");
+  assert.equal(fc.weaponBlockedReason(mech, weapon), "It's not TurnTaker's turn (Enemy is up).", "sheet and HUD grey it out");
+  assert.equal(fc.weaponBlockedReason(mech, weapon, { ignoreTurn: true }), null);
+  assert.equal(fc.turnBlockedReason(other), null);
+  combat.combatant = combatants[0];
+  assert.equal(fc.turnBlockedReason(mech), null, "its own turn");
+  assert.equal(fc.turnBlockedReason(importedMech("Bystander")), "Bystander isn't in the combat.");
+  // An unlinked token's actor is matched by its token, not the shared base actor.
+  const tokenActor = Object.assign(importedMech("TurnTaker"), { isToken: true, token: { id: "t2" } });
+  assert.match(fc.turnBlockedReason(tokenActor), /not TurnTaker's turn/);
+  combat.started = false;
+  assert.equal(fc.turnBlockedReason(mech), null, "combat not started: fire freely");
+  combat.started = true;
+  combat.combatant = combatants[1];
+  on = false;
+  assert.equal(fc.turnBlockedReason(mech), null, "setting off");
+  on = true;
+
+  // A player is stopped; the GM is asked.
+  const chatBefore = chat.length;
+  notes.length = 0;
+  game.user.isGM = false;
+  await fc.fireWeapon(mech, weapon);
+  assert.match(notes.at(-1), /not TurnTaker's turn/);
+  assert.equal(chat.length, chatBefore);
+  assert.ok(!weapon.system.firedThisTurn, "nothing was spent");
+
+  let asked = 0;
+  let answer = false;
+  foundry.applications.api.DialogV2.confirm = async () => { asked += 1; return answer; };
+  game.user.isGM = true;
+  await fc.fireWeapon(mech, weapon);
+  assert.equal(asked, 1);
+  assert.equal(chat.length, chatBefore, "GM said no");
+  answer = true;
+  notes.length = 0;
+  await fc.fireWeapon(mech, weapon);
+  assert.equal(asked, 2);
+  assert.ok(!notes.some(note => /turn/.test(note)), "GM said yes: carries on to the attack");
+  game.combat = null;
+  game.user.isGM = false;
 });

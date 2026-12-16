@@ -47,7 +47,7 @@ function makeMech(name) {
     getActiveTokens: () => [] };
   return actor;
 }
-globalThis.game = { user: { targets: new Set() } };
+globalThis.game = { user: { targets: new Set() }, settings: { get: () => false } };
 globalThis.canvas = {
   tokens: { controlled: [] },
   grid: {

@@ -55,6 +55,13 @@ The system bundles weapon statistics only (generated from MegaMek's weapon defin
    cleared. Heat effects on movement and to-hit apply automatically next turn. You can turn off the automatic
    End Phase in the system settings.
 
+## 0.10.1-alpha.0 — Turn order for weapon fire
+
+- New game setting **Only fire on the 'Mech's turn** (off by default). While a combat is running, a 'Mech's
+  weapons only fire on its turn in the combat tracker; on other turns they're greyed out on the sheet and HUD.
+- Players are stopped with a message. The GM is asked "Fire anyway?" instead, for fixing mistakes or house rules.
+- A 'Mech that isn't in the combat can't fire while it runs. Outside combat (or before it starts) weapons fire as normal.
+
 ## 0.10.0-alpha.0 — Weapon sounds
 
 - Every attack plays its weapon's sound for all players: lasers (small, medium, large and pulse), PPC,
